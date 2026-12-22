@@ -1,0 +1,344 @@
+/* The printer's own typeface: Spleen 12x24 (BSD-2, fonts/SPLEEN-LICENSE),
+   converted pixel for pixel by tools/build_font.py. Crisp at 24 px. */
+@font-face {
+  font-family: "Spleen Printer";
+  src: url("../fonts/spleen-12x24.woff2") format("woff2");
+  font-display: swap;
+}
+
+:root {
+  --desk: #dcdfe1;      /* where the printer stands */
+  --paper: #fdfdf8;     /* thermal paper */
+  --ink: #26262d;       /* thermal print, slightly blue-black */
+  --faded: #7b8089;     /* print that has faded */
+  --housing: #34373c;   /* the printer's case around the paper slot */
+  --groove: #1d1f22;    /* the slot itself */
+  --led-ready: #33d96b;
+  --led-printing: #3e7bff;
+  --led-problem: #ff3b30;
+  --led-joining: #ffb020;
+  --led-off: #8f959c;
+  --pixel: "Spleen Printer", ui-monospace, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+html { background: var(--desk); }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 1rem/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-underline-offset: 0.2em; }
+
+:focus-visible { outline: 3px solid var(--led-printing); outline-offset: 2px; }
+
+/* Layout: on a phone the printer comes first, the controls below it. On a
+   wide screen the controls sit left and the printer stands to the right. */
+.layout {
+  display: grid;
+  gap: 2rem;
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 0 0 3rem;
+}
+
+@media (min-width: 56rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr) 26rem;
+    align-items: start;
+    gap: 3.5rem;
+    padding: 3rem 2rem;
+  }
+  .printer { order: 2; position: sticky; top: 3rem; }
+  .desk { order: 1; }
+}
+
+/* ---- The printer: case, slot and the paper coming out ---------------- */
+
+.housing {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1.1rem 1.25rem 1.3rem;
+  background: var(--housing);
+  color: #f1f2f3;
+}
+
+@media (min-width: 56rem) {
+  .housing { border-radius: 10px 10px 0 0; }
+}
+
+.state h1 {
+  margin: 0;
+  font: 400 1.5rem/1 var(--pixel);
+  letter-spacing: 0;
+}
+
+.state p {
+  margin: 0.35rem 0 0;
+  color: #c3c7cc;
+  font-size: 0.875rem;
+  min-height: 1.3em;
+}
+
+.housing-button {
+  background: transparent;
+  color: #f1f2f3;
+  border: 1px solid #6a6f76;
+  padding: 0.45rem 0.75rem;
+  font: 500 0.875rem/1 var(--sans);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.housing-button:hover { border-color: #f1f2f3; }
+
+.slot {
+  height: 10px;
+  margin: 0 0.75rem;
+  background: var(--groove);
+  border-radius: 0 0 4px 4px;
+}
+
+@media (min-width: 56rem) {
+  .slot { margin: 0; background: linear-gradient(var(--housing) 0 3px, var(--groove) 3px); border-radius: 0 0 6px 6px; }
+}
+
+.paper {
+  position: relative;
+  margin: -2px 1.75rem 0;
+  padding: 1.5rem 1.25rem 1.75rem;
+  background: var(--paper);
+  box-shadow: inset 0 10px 8px -8px rgb(0 0 0 / 0.28), 0 2px 0 rgb(0 0 0 / 0.04);
+  font: 400 18px/1.34 var(--pixel);
+  letter-spacing: 0;
+}
+
+/* Torn-off edge. */
+.paper::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 9px;
+  background:
+    linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0 / 14px 9px repeat-x,
+    linear-gradient(225deg, var(--paper) 50%, transparent 50%) 0 0 / 14px 9px repeat-x;
+}
+
+@media (min-width: 30rem) {
+  .paper { font-size: 24px; margin: -2px 2rem 0; }
+}
+
+.receipt-name {
+  margin: 0 0 1rem;
+  text-align: center;
+  font-size: 1.334em;
+}
+
+.receipt-lines { margin: 0; }
+
+/* Label, dotted leader, value: one baseline, as on a till receipt. */
+.receipt-lines div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  column-gap: 0.5ch;
+}
+
+.receipt-lines dt {
+  display: flex;
+  gap: 0.5ch;
+  min-width: 0;
+}
+
+.receipt-lines dt::after {
+  content: "";
+  flex: 1;
+  min-width: 1ch;
+  border-bottom: 2px dotted var(--faded);
+  margin-bottom: 0.3em;
+}
+
+.receipt-lines dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+
+.receipt-rule {
+  margin: 1rem 0;
+  border-top: 2px dashed var(--ink);
+}
+
+.log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.log li {
+  display: grid;
+  grid-template-columns: 5.5ch 1fr;
+  column-gap: 1ch;
+  padding: 0.3em 0;
+}
+
+.log .when { color: var(--faded); }
+.log .result { grid-column: 2; color: var(--faded); }
+.log li[data-state="printed"] .result { color: var(--ink); }
+.log li[data-state="failed"] .result { color: var(--led-problem); }
+
+/* A new job feeds out of the slot. */
+.log li.new { animation: feed 380ms steps(6) both; }
+
+@keyframes feed {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0 0 0 0); }
+}
+
+.log-empty { margin: 0; color: var(--faded); }
+.log-empty[hidden] { display: none; }
+
+/* ---- The status light: same colours and rhythm as the board's LED ----- */
+
+.led {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--c, var(--led-off));
+  box-shadow: 0 0 0 3px rgb(0 0 0 / 0.35), 0 0 12px 2px var(--c, transparent);
+}
+
+.led[data-led="off"] { --c: var(--led-off); box-shadow: 0 0 0 3px rgb(0 0 0 / 0.35); }
+.led[data-led="ready"] { --c: var(--led-ready); animation: breathe 5s ease-in-out infinite; }
+.led[data-led="printing"] { --c: var(--led-printing); animation: throb 0.7s ease-out infinite; }
+.led[data-led="joining"] { --c: var(--led-joining); animation: throb 0.8s ease-out infinite; }
+.led[data-led="problem"] { --c: var(--led-problem); animation: blink 0.8s steps(1) infinite; }
+
+@keyframes breathe { 0%, 100% { opacity: 0.18; } 50% { opacity: 1; } }
+@keyframes throb { 0% { opacity: 1; } 100% { opacity: 0.2; } }
+@keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.08; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .led, .log li.new { animation: none !important; }
+}
+
+/* ---- The desk: what you can print ----------------------------------- */
+
+.desk { padding: 0 1.25rem; }
+
+@media (min-width: 56rem) {
+  .desk { padding: 0; }
+}
+
+.job {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1.75rem 0;
+  border-top: 1px solid #b9bec2;
+}
+
+.job:first-child { border-top: 0; padding-top: 0.5rem; }
+
+.job h2, #settings h2 {
+  margin: 0;
+  font: 400 1.5rem/1.1 var(--pixel);
+}
+
+.hint { margin: 0 0 0.5rem; color: #4e535a; font-size: 0.9375rem; }
+
+label { font-weight: 600; font-size: 0.9375rem; }
+
+input:not([type]), input[type="password"], textarea {
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #9ca2a8;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.4 var(--sans);
+}
+
+textarea { font: 18px/1.34 var(--pixel); resize: vertical; min-height: 7rem; }
+
+input::placeholder { color: #8a9097; }
+
+.levels {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.levels legend { font-weight: 600; font-size: 0.9375rem; margin-bottom: 0.5rem; padding: 0; }
+
+.levels label {
+  position: relative;
+  flex: 1;
+  display: block;
+  font-weight: 500;
+  text-align: center;
+  padding: 0.6rem 0.4rem;
+  border: 1px solid #9ca2a8;
+  border-radius: 6px;
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.levels input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.levels label:has(input:checked) { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.levels label:has(input:focus-visible) { outline: 3px solid var(--led-printing); outline-offset: 2px; }
+
+button {
+  justify-self: start;
+  padding: 0.75rem 1.2rem;
+  border: 1px solid var(--ink);
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 1rem/1 var(--sans);
+  cursor: pointer;
+}
+
+button:hover:not(:disabled) { background: #000; }
+button:disabled { background: #9ca2a8; border-color: #9ca2a8; color: #eceeef; cursor: not-allowed; }
+
+button.quiet { background: transparent; color: var(--ink); border-color: #9ca2a8; }
+button.quiet:hover { background: #cfd3d6; }
+
+.count { margin: 0; color: #4e535a; font-size: 0.875rem; }
+.count.over { color: var(--led-problem); font-weight: 600; }
+
+.form-error { margin: 0; color: #c4221a; font-weight: 600; min-height: 1.5em; }
+.form-error:empty { min-height: 0; }
+
+.footnote { margin-top: 1rem; color: #4e535a; font-size: 0.875rem; }
+.footnote p { margin: 0.25rem 0; }
+
+/* ---- Settings ------------------------------------------------------- */
+
+#settings {
+  width: min(30rem, calc(100% - 2rem));
+  padding: 1.5rem;
+  border: 0;
+  border-radius: 10px;
+  background: var(--desk);
+  color: var(--ink);
+}
+
+#settings::backdrop { background: rgb(29 31 34 / 0.6); }
+
+#settings form { display: grid; gap: 0.5rem; }
+#settings h2 { margin-bottom: 0.25rem; }
+#settings code { font: 0.95em var(--pixel); }
+
+.check { display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem; font-weight: 500; }
+.check input { width: 1.1rem; height: 1.1rem; }
+
+.dialog-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }

@@ -1,0 +1,9 @@
+{
+  "name": "thermal-printer-web",
+  "private": true,
+  "type": "module",
+  "description": "Website for the ESP32 thermal printer (static, GitHub Pages)",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

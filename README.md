@@ -1,6 +1,51 @@
 # thermal-printer-web
 
 Website for the [ESP32 thermal printer](https://github.com/AndreasVaering/ESP32-Thermal-Printer):
-send monster name tags, sudoku and messages to the printer from anywhere, and
-see whether it's ready. Static site on GitHub Pages; it talks to the printer
-through an MQTT broker over a secure WebSocket.
+print monster name tags, sudoku and messages from anywhere, and see whether the
+printer is ready. A static page on GitHub Pages that talks to the printer
+through the MQTT broker (EMQX Serverless) over a secure WebSocket. No server of
+its own.
+
+## Use it
+1. Open the site (GitHub Pages address of this repo).
+2. **Indstillinger**: the broker address (from the EMQX deployment's Overview
+   page), user `web` and its password, topic prefix `thermal-printer`.
+   Tick *Husk på denne enhed* to stay logged in on that phone or computer.
+3. The light in the header copies the printer's LED: green breath = ready,
+   blue pulse = printing, red blink = paper out / cover open / no answer,
+   grey = offline.
+
+Tip: a bookmark like `…/#host=<broker address>` fills in the address on a new
+device (the password is never put in the address).
+
+At home you can also use the printer's own page at http://printer.local.
+
+## How it works
+- `js/app.js` connects with [MQTT.js](https://github.com/mqttjs/MQTT.js)
+  (`vendor/mqtt.esm.js`, v5.18.1, MIT) to `wss://<broker>:8084/mqtt`,
+  subscribes to `<prefix>/status` (retained) and `<prefix>/result`, and
+  publishes jobs on `<prefix>/job`. Message format: `docs/mqtt.md` in the
+  firmware repo.
+- `js/lib.js` holds the logic (jobs, results, what the page shows) and is
+  tested with `npm test` (Node 22, no dependencies).
+- The text on the paper uses the printer's own font, Spleen 12x24 (BSD-2,
+  `fonts/SPLEEN-LICENSE`), converted pixel for pixel by `tools/build_font.py`.
+
+## Security
+- The broker login is typed into the page and kept only in that browser
+  (`localStorage`, or for the tab only without *Husk*). Nothing secret is in
+  this repo.
+- The `web` login may only publish jobs and read status/results; the broker
+  refuses everything else. The printer rate-limits jobs (3 at once, then one
+  per 15 s).
+- If a device with the login is lost: change the `web` password in the EMQX
+  console.
+- The page has a strict Content Security Policy: it loads nothing from other
+  sites and only connects to `wss:` addresses.
+
+## Develop
+```sh
+npm test                    # logic tests
+python3 -m http.server 8000 # then open http://localhost:8000
+```
+Publishing: merge to `main`; `.github/workflows/pages.yml` deploys it.
