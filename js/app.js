@@ -16,12 +16,14 @@ import {
   readResult,
   settingsFromHash,
   statusLines,
+  updateView,
   utf8Length,
   validHost,
 } from './lib.js';
 
 const STORE_KEY = 'thermal-printer-web.settings';
 const NO_ANSWER_MS = 10000;  // no "queued" by then: the printer didn't get it
+const NO_ANSWER_UPDATE_MS = 30000;  // an update check first asks GitHub
 const MAX_LOG = 20;
 
 const $ = (id) => document.getElementById(id);
@@ -75,13 +77,21 @@ const topics = () => ({
 
 // ---- Rendering ---------------------------------------------------------------
 
+// An update request is out: any (to disable the buttons) or an install.
+function busyUpdating(installOnly = false) {
+  for (const j of jobs.values()) {
+    if (!j.final && j.job.kind === 'update' && (!installOnly || j.job.action === 'install')) return true;
+  }
+  return false;
+}
+
 function busy() {
-  for (const j of jobs.values()) if (!j.final) return true;
+  for (const j of jobs.values()) if (!j.final && j.job.kind !== 'update') return true;
   return false;
 }
 
 function render() {
-  const view = printerView(connection, status, { busy: busy(), error: connectionMessage });
+  const view = printerView(connection, status, { busy: busy(), updating: busyUpdating(true), error: connectionMessage });
   $('led').dataset.led = view.led;
   $('state-title').textContent = view.title;
   $('state-detail').textContent = view.detail;
@@ -100,6 +110,14 @@ function render() {
 
   for (const button of document.querySelectorAll('form.job button')) button.disabled = !view.canPrint;
   $('log-empty').hidden = jobs.size > 0;
+
+  const fw = updateView(status);
+  $('firmware').hidden = !fw.text;
+  $('firmware-text').textContent = fw.text;
+  $('install-update').hidden = !fw.offer;
+  $('install-update').textContent = fw.offer ? `Opdater til ${fw.offer}` : 'Opdater printeren';
+  $('install-update').disabled = !fw.canCheck || busyUpdating();
+  $('check-update').disabled = !fw.canCheck || busyUpdating();
 }
 
 function timeNow() {
@@ -214,6 +232,16 @@ function connectBroker() {
 }
 
 function onResult(result) {
+  // After an update the new firmware reports on its own, with no job id.
+  if (result.kind === 'update' && !result.id && ['updated', 'rolled_back'].includes(result.problem)) {
+    const job = { id: makeId(), kind: 'update', action: 'install' };
+    const r = readResult(result);
+    const entry = { job, li: addLogEntry(job), final: true, timer: 0 };
+    entry.li.querySelector('span:nth-child(2)').textContent = 'Firmware';
+    jobs.set(job.id, entry);
+    updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
+    return;
+  }
   const entry = jobs.get(result.id);
   if (!entry || entry.final) return;  // someone else's job
   const r = readResult(result);
@@ -247,7 +275,7 @@ function send(kind, fields) {
     entry.final = true;
     updateEntry(entry, 'failed', 'Intet svar. Er printeren tændt og på nettet?');
     render();
-  }, NO_ANSWER_MS);
+  }, job.kind === 'update' ? NO_ANSWER_UPDATE_MS : NO_ANSWER_MS);
   client.publish(topics().job, JSON.stringify(job), { qos: 1 }, (err) => {
     if (err && !entry.final) {
       entry.final = true;
@@ -271,6 +299,29 @@ $('monster-form').addEventListener('submit', (e) => {
 $('sudoku-form').addEventListener('submit', (e) => {
   e.preventDefault();
   send('sudoku', { level: new FormData(e.target).get('level') });
+});
+
+$('chess-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const data = new FormData(e.target);
+  send('chess', { level: data.get('level'), source: data.get('source') });
+});
+
+// Lichess has one daily puzzle: the level only applies to the built-in ones.
+for (const radio of $('chess-form').elements.source) {
+  radio.addEventListener('change', () => {
+    $('chess-levels').disabled = $('chess-form').elements.source.value === 'lichess';
+  });
+}
+
+$('check-update').addEventListener('click', () => send('update', { action: 'check' }));
+
+$('install-update').addEventListener('click', () => {
+  const version = updateView(status).offer;
+  if (!version) return;
+  const ok = window.confirm(`Printeren henter ${version}, installerer den og genstarter. `
+    + 'Den er væk i omkring et minut. Går noget galt, starter den den gamle version igen.\n\nOpdater nu?');
+  if (ok) send('update', { action: 'install' });
 });
 
 const textarea = $('message');

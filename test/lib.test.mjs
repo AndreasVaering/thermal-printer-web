@@ -15,6 +15,7 @@ import {
   settingsFromHash,
   signalWord,
   statusLines,
+  updateView,
   utf8Length,
   validHost,
 } from '../js/lib.js';
@@ -41,7 +42,7 @@ test('jobs the printer would refuse are caught first', () => {
   assert.throws(() => buildJob('text', { text: '   ' }), /Skriv en besked/);
   assert.throws(() => buildJob('text', { text: 'x'.repeat(2049) }), /for lang/);
   assert.doesNotThrow(() => buildJob('text', { text: 'x'.repeat(2048) }));
-  assert.throws(() => buildJob('chess'), /Ukendt/);
+  assert.throws(() => buildJob('crossword'), /Ukendt/);
 });
 
 test('ids are short and different', () => {
@@ -126,4 +127,46 @@ test('settings from the page address, never a password', () => {
   assert.ok(!validHost('wss://abc.com'));
   assert.ok(!validHost('localhost'));
   assert.equal(brokerUrl('abc.example.com'), 'wss://abc.example.com:8084/mqtt');
+});
+
+test('chess and update jobs match the firmware format', () => {
+  assert.deepEqual(buildJob('chess', { level: 'easy', source: 'builtin' }, 'c1'), { id: 'c1', kind: 'chess', level: 'easy' });
+  assert.deepEqual(buildJob('chess', { level: null, source: 'lichess' }, 'c2'),
+    { id: 'c2', kind: 'chess', level: 'medium', source: 'lichess' });
+  assert.throws(() => buildJob('chess', { level: 'gm' }), /let, mellem eller svær/);
+  assert.deepEqual(buildJob('update', {}, 'u1'), { id: 'u1', kind: 'update', action: 'check' });
+  assert.deepEqual(buildJob('update', { action: 'install' }, 'u2'), { id: 'u2', kind: 'update', action: 'install' });
+  assert.deepEqual(buildJob('update', { action: 'downgrade' }, 'u3'), { id: 'u3', kind: 'update', action: 'check' });
+  assert.equal(describeJob({ kind: 'chess', level: 'hard' }), 'Skak, svær');
+  assert.equal(describeJob({ kind: 'chess', level: 'medium', source: 'lichess' }), 'Skak, Lichess');
+  assert.equal(describeJob({ kind: 'update', action: 'install' }), 'Opdater firmware');
+});
+
+test('update results step through to a final answer', () => {
+  const r = (problem, detail = '', ok = true, message = '') => readResult({ id: 'u', kind: 'update', ok, problem, message, detail });
+  assert.deepEqual(r('checking'), { final: false, ok: true, text: 'Søger…' });
+  assert.deepEqual(r('downloading', 'v0.3.1'), { final: false, ok: true, text: 'Henter…' });
+  assert.deepEqual(r('downloading', '50 %'), { final: false, ok: true, text: 'Henter… 50 %' });
+  assert.equal(r('restarting', 'v0.3.1').final, true);
+  assert.equal(r('available', 'v0.3.1').text, 'Ny version: v0.3.1');
+  assert.equal(r('up_to_date', 'v0.3.0').text, 'Har den nyeste');
+  assert.equal(r('updated', 'v0.3.1').text, 'Opdateret til v0.3.1');
+  const bad = r('bad_signature', 'bad signature', false, 'Den nye firmware er ikke signeret med printerens nøgle – den installeres ikke.');
+  assert.equal(bad.ok, false);
+  assert.match(bad.text, /ikke signeret/);
+});
+
+test('the firmware box offers newer releases only', () => {
+  assert.equal(updateView(null).text, '');
+  assert.deepEqual(updateView({ ...ready, version: 'v0.3.0', latest: 'v0.3.0', update_available: false, update: 'idle' }),
+    { text: 'Printeren kører v0.3.0, den nyeste.', canCheck: true, offer: '' });
+  assert.deepEqual(updateView({ ...ready, version: 'v0.3.0', latest: 'v0.4.0', update_available: true, update: 'idle' }),
+    { text: 'Printeren kører v0.3.0. Version v0.4.0 er klar.', canCheck: true, offer: 'v0.4.0' });
+  assert.equal(updateView({ ...ready, version: 'v0.3.0', update: 'downloading' }).canCheck, false);
+  // Old firmware without the update fields: just the version.
+  assert.deepEqual(updateView(ready), { text: 'Printeren kører 78b8e7c.', canCheck: true, offer: '' });
+  assert.equal(printerView('connected', ready, { updating: true }).led, 'updating');
+  const v = printerView('connected', { ...ready, update: 'downloading' });
+  assert.equal(v.led, 'updating');
+  assert.equal(v.canPrint, false);
 });

@@ -1,7 +1,7 @@
 # thermal-printer-web
 
 Website for the [ESP32 thermal printer](https://github.com/AndreasVaering/ESP32-Thermal-Printer):
-print monster name tags, sudoku and messages from anywhere, and see whether the
+print monster name tags, sudoku, chess puzzles and messages from anywhere, update its firmware, and see whether the
 printer is ready. A static page on GitHub Pages that talks to the printer
 through the MQTT broker (EMQX Serverless) over a secure WebSocket. No server of
 its own.

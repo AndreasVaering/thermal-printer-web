@@ -54,6 +54,23 @@
         <button type="submit">Print sudoku</button>
       </form>
 
+      <form class="job" id="chess-form">
+        <h2>Skakopgave</h2>
+        <p class="hint">Dagens opgave med løsningen på gårsdagens, eller Lichess' dagens opgave med løsningen på hovedet nederst.</p>
+        <fieldset class="levels">
+          <legend>Opgave</legend>
+          <label><input type="radio" name="source" value="builtin" checked> Indbygget</label>
+          <label><input type="radio" name="source" value="lichess"> Lichess</label>
+        </fieldset>
+        <fieldset class="levels" id="chess-levels">
+          <legend>Sværhed</legend>
+          <label><input type="radio" name="level" value="easy"> Let</label>
+          <label><input type="radio" name="level" value="medium" checked> Mellem</label>
+          <label><input type="radio" name="level" value="hard"> Svær</label>
+        </fieldset>
+        <button type="submit">Print skakopgave</button>
+      </form>
+
       <form class="job" id="text-form">
         <h2>Besked</h2>
         <p class="hint">Den printes, som du skriver den.</p>
@@ -64,6 +81,15 @@
       </form>
 
       <p class="form-error" id="form-error" role="alert"></p>
+
+      <section class="job firmware" id="firmware" aria-labelledby="firmware-title" hidden>
+        <h2 id="firmware-title">Firmware</h2>
+        <p class="hint" id="firmware-text"></p>
+        <div class="dialog-buttons">
+          <button type="button" id="install-update" hidden>Opdater printeren</button>
+          <button type="button" class="quiet" id="check-update">Søg efter ny version</button>
+        </div>
+      </section>
 
       <footer class="footnote">
         <p>Hjemme kan du også bruge printerens egen side på <a href="http://printer.local">printer.local</a>.</p>
