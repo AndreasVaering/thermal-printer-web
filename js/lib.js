@@ -39,16 +39,29 @@ export function buildJob(kind, fields = {}, id = makeId()) {
     if (utf8Length(text) > MAX_TEXT_BYTES) throw new Error('Beskeden er for lang.');
     return { id, kind, text };
   }
+  if (kind === 'chess') {
+    const level = fields.level ?? 'medium';
+    if (!LEVELS.includes(level)) throw new Error('Vælg let, mellem eller svær.');
+    return fields.source === 'lichess' ? { id, kind, level, source: 'lichess' } : { id, kind, level };
+  }
+  if (kind === 'update') return { id, kind, action: fields.action === 'install' ? 'install' : 'check' };
   if (kind === 'status') return { kind };
   throw new Error(`Ukendt opgave: ${kind}`);
 }
+
+const LEVEL_WORDS = { easy: 'let', medium: 'mellem', hard: 'svær' };
 
 // Short receipt-style description of a job, for the log.
 export function describeJob(job) {
   if (job.kind === 'monster') return job.name ? `Monster: ${job.name}` : 'Monster';
   if (job.kind === 'sudoku') {
-    return `Sudoku, ${{ easy: 'let', medium: 'mellem', hard: 'svær' }[job.level] ?? job.level}`;
+    return `Sudoku, ${LEVEL_WORDS[job.level] ?? job.level}`;
   }
+  if (job.kind === 'chess') {
+    if (job.source === 'lichess') return 'Skak, Lichess';
+    return `Skak, ${LEVEL_WORDS[job.level] ?? job.level}`;
+  }
+  if (job.kind === 'update') return job.action === 'install' ? 'Opdater firmware' : 'Søg efter firmware';
   if (job.kind === 'text') {
     const first = job.text.split('\n')[0];
     return `Besked: ${first.length > 18 ? `${first.slice(0, 17)}…` : first}`;
@@ -70,10 +83,41 @@ export function parseJson(payload) {
 //   { final: false } while queued; { final: true, ok, text } when done.
 export function readResult(result) {
   if (!result || typeof result !== 'object') return null;
+  if (result.kind === 'update') return readUpdateResult(result);
   if (result.problem === 'queued') return { final: false, ok: true, text: 'I kø' };
   if (result.ok && result.problem === 'printed') return { final: true, ok: true, text: 'Printet' };
   const text = result.message || result.detail || 'Kunne ikke printe.';
   return { final: true, ok: false, text };
+}
+
+// Firmware updates report several steps (docs/mqtt.md): checking, downloading
+// (with 25/50/75 %), restarting; or available / up_to_date for a check. After
+// the restart the new firmware sends "updated" (or "rolled_back") on its own.
+export function readUpdateResult(r) {
+  const detail = typeof r.detail === 'string' ? r.detail : '';
+  switch (r.problem) {
+    case 'checking': return { final: false, ok: true, text: 'Søger…' };
+    case 'downloading': return { final: false, ok: true, text: /%/.test(detail) ? `Henter… ${detail}` : 'Henter…' };
+    case 'restarting': return { final: true, ok: true, text: 'Installeret, genstarter' };
+    case 'available': return { final: true, ok: true, text: `Ny version: ${detail}` };
+    case 'up_to_date': return { final: true, ok: true, text: 'Har den nyeste' };
+    case 'updated': return { final: true, ok: true, text: `Opdateret til ${detail}` };
+    default: return { final: true, ok: false, text: r.message || detail || 'Opdateringen mislykkedes.' };
+  }
+}
+
+// What the firmware box on the page shows.
+export function updateView(status) {
+  if (!status || status.online !== true) return { text: '', canCheck: false, offer: '' };
+  const running = String(status.version ?? '–');
+  if (['downloading', 'verifying', 'restarting'].includes(status.update)) {
+    return { text: `Printeren opdaterer fra ${running} …`, canCheck: false, offer: '' };
+  }
+  if (status.update_available && status.latest) {
+    return { text: `Printeren kører ${running}. Version ${status.latest} er klar.`, canCheck: true, offer: status.latest };
+  }
+  const newest = status.latest && status.latest === running ? ', den nyeste' : '';
+  return { text: `Printeren kører ${running}${newest}.`, canCheck: true, offer: '' };
 }
 
 export function signalWord(rssi) {
@@ -120,7 +164,7 @@ export function statusLines(status) {
 
 // The printer light on the page: mirrors the board's LED colours.
 //   connection: 'idle' | 'connecting' | 'connected' | 'error'
-export function printerView(connection, status, { busy = false, error = '' } = {}) {
+export function printerView(connection, status, { busy = false, updating = false, error = '' } = {}) {
   if (connection === 'idle') {
     return { led: 'off', title: 'Ikke forbundet', detail: 'Udfyld forbindelsen under Indstillinger.', canPrint: false };
   }
@@ -135,6 +179,9 @@ export function printerView(connection, status, { busy = false, error = '' } = {
   }
   if (status.online !== true) {
     return { led: 'off', title: 'Printeren er offline', detail: 'Den er slukket eller uden internet.', canPrint: false };
+  }
+  if (updating || ['downloading', 'verifying', 'restarting'].includes(status.update)) {
+    return { led: 'updating', title: 'Opdaterer firmware…', detail: 'Printeren genstarter om lidt.', canPrint: false };
   }
   if (status.printer && status.printer !== 'ok') {
     return { led: 'problem', title: 'Printeren kan ikke printe', detail: status.printer_message || status.printer, canPrint: true };

@@ -18,6 +18,7 @@
   --led-problem: #ff3b30;
   --led-joining: #ffb020;
   --led-off: #8f959c;
+  --led-updating: #d04bd8;
   --pixel: "Spleen Printer", ui-monospace, monospace;
   --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   color-scheme: light;
@@ -218,6 +219,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .led[data-led="ready"] { --c: var(--led-ready); animation: breathe 5s ease-in-out infinite; }
 .led[data-led="printing"] { --c: var(--led-printing); animation: throb 0.7s ease-out infinite; }
 .led[data-led="joining"] { --c: var(--led-joining); animation: throb 0.8s ease-out infinite; }
+.led[data-led="updating"] { --c: var(--led-updating); animation: throb 1.2s ease-out infinite; }
 .led[data-led="problem"] { --c: var(--led-problem); animation: blink 0.8s steps(1) infinite; }
 
 @keyframes breathe { 0%, 100% { opacity: 0.18; } 50% { opacity: 1; } }
@@ -342,3 +344,6 @@ button.quiet:hover { background: #cfd3d6; }
 .check input { width: 1.1rem; height: 1.1rem; }
 
 .dialog-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
+
+#chess-levels:disabled { opacity: 0.45; }
+.firmware .dialog-buttons { margin-top: 0.25rem; }
