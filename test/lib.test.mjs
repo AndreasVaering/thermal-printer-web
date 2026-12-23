@@ -15,6 +15,7 @@ import {
   settingsFromHash,
   signalWord,
   statusLines,
+  updateEndFromStatus,
   updateView,
   utf8Length,
   validHost,
@@ -169,4 +170,19 @@ test('the firmware box offers newer releases only', () => {
   const v = printerView('connected', { ...ready, update: 'downloading' });
   assert.equal(v.led, 'updating');
   assert.equal(v.canPrint, false);
+});
+
+test('retries and the status tell how an install ended', () => {
+  assert.deepEqual(readResult({ id: 'u', kind: 'update', ok: true, problem: 'retrying', detail: 'forsøg 2 af 3 (HTTP 500 from github.com (hop 1))' }),
+    { final: false, ok: true, text: 'Henter igen, forsøg 2 af 3' });
+  const st = { ...ready, version: 'v0.3.4', update: 'downloading', update_progress: 40, latest: 'v0.3.5' };
+  assert.equal(updateView(st).text, 'Printeren opdaterer fra v0.3.4 til v0.3.5 … 40 %');
+  // Not started yet: never conclude anything from an old status.
+  assert.equal(updateEndFromStatus(false, 'v0.3.4', { ...st, update: 'idle', update_error: 'x' }), null);
+  assert.equal(updateEndFromStatus(true, 'v0.3.4', st), null);  // still going
+  assert.deepEqual(updateEndFromStatus(true, 'v0.3.4', { ...st, version: 'v0.3.5', update: 'idle', update_progress: -1 }),
+    { final: true, ok: true, text: 'Opdateret til v0.3.5' });
+  assert.deepEqual(updateEndFromStatus(true, 'v0.3.4', { ...st, update: 'idle', update_progress: -1, update_error: 'download_failed: too slow' }),
+    { final: true, ok: false, text: 'Opdateringen mislykkedes (download_failed: too slow)' });
+  assert.equal(updateEndFromStatus(true, 'v0.3.4', { online: false }), null);  // restarting
 });

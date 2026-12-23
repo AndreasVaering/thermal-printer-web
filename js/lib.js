@@ -98,6 +98,10 @@ export function readUpdateResult(r) {
   switch (r.problem) {
     case 'checking': return { final: false, ok: true, text: 'Søger…' };
     case 'downloading': return { final: false, ok: true, text: /%/.test(detail) ? `Henter… ${detail}` : 'Henter…' };
+    case 'retrying': {
+      const attempt = /forsøg \d+ af \d+/.exec(detail);
+      return { final: false, ok: true, text: attempt ? `Henter igen, ${attempt[0]}` : 'Henter igen…' };
+    }
     case 'restarting': return { final: true, ok: true, text: 'Installeret, genstarter' };
     case 'available': return { final: true, ok: true, text: `Ny version: ${detail}` };
     case 'up_to_date': return { final: true, ok: true, text: 'Har den nyeste' };
@@ -111,13 +115,30 @@ export function updateView(status) {
   if (!status || status.online !== true) return { text: '', canCheck: false, offer: '' };
   const running = String(status.version ?? '–');
   if (['downloading', 'verifying', 'restarting'].includes(status.update)) {
-    return { text: `Printeren opdaterer fra ${running} …`, canCheck: false, offer: '' };
+    const p = Number.isInteger(status.update_progress) && status.update_progress >= 0 ? ` ${status.update_progress} %` : '';
+    const to = status.latest ? ` til ${status.latest}` : '';
+    return { text: `Printeren opdaterer fra ${running}${to} …${p}`, canCheck: false, offer: '' };
   }
   if (status.update_available && status.latest) {
     return { text: `Printeren kører ${running}. Version ${status.latest} er klar.`, canCheck: true, offer: status.latest };
   }
   const newest = status.latest && status.latest === running ? ', den nyeste' : '';
   return { text: `Printeren kører ${running}${newest}.`, canCheck: true, offer: '' };
+}
+
+// Results are lost while the printer's MQTT link is down, so an install is
+// also followed through the retained status: once the update has started,
+// a new version means it worked, and "idle" with update_error that it failed.
+// Returns a final result, or null while it's still going (or not started).
+export function updateEndFromStatus(started, startVersion, status) {
+  if (!started || !status || status.online !== true) return null;
+  if (status.version && startVersion && status.version !== startVersion) {
+    return { final: true, ok: true, text: `Opdateret til ${status.version}` };
+  }
+  if (status.update === 'idle' && status.update_error) {
+    return { final: true, ok: false, text: `Opdateringen mislykkedes (${status.update_error})` };
+  }
+  return null;
 }
 
 export function signalWord(rssi) {

@@ -16,6 +16,7 @@ import {
   readResult,
   settingsFromHash,
   statusLines,
+  updateEndFromStatus,
   updateView,
   utf8Length,
   validHost,
@@ -24,6 +25,7 @@ import {
 const STORE_KEY = 'thermal-printer-web.settings';
 const NO_ANSWER_MS = 10000;  // no "queued" by then: the printer didn't get it
 const NO_ANSWER_UPDATE_MS = 30000;  // an update check first asks GitHub
+const QUIET_UPDATE_MS = 120000;     // no news from an install this long: say so
 const MAX_LOG = 20;
 
 const $ = (id) => document.getElementById(id);
@@ -203,6 +205,7 @@ function connectBroker() {
     if (!msg) return;
     if (topic === t.status) {
       status = msg;
+      followUpdates();
     } else if (topic === t.result) {
       onResult(msg);
     }
@@ -231,6 +234,33 @@ function connectBroker() {
   });
 }
 
+// Install requests that are still going: started? done according to status?
+function followUpdates() {
+  for (const entry of jobs.values()) {
+    if (entry.final || entry.job.kind !== 'update' || entry.job.action !== 'install') continue;
+    if (status && ['checking', 'downloading', 'verifying', 'restarting'].includes(status.update)) entry.started = true;
+    const end = updateEndFromStatus(entry.started, entry.startVersion, status);
+    if (end) finish(entry, end);
+  }
+}
+
+function finish(entry, r) {
+  entry.final = true;
+  clearTimeout(entry.timer);
+  clearTimeout(entry.quiet);
+  updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
+}
+
+// An install that goes quiet for a while: say so, but keep listening.
+function armQuiet(entry) {
+  clearTimeout(entry.quiet);
+  entry.quiet = setTimeout(() => {
+    if (entry.final) return;
+    updateEntry(entry, 'queued', 'Intet nyt i 2 min. Se printerens status, eller prøv igen.');
+    render();
+  }, QUIET_UPDATE_MS);
+}
+
 function onResult(result) {
   // After an update the new firmware reports on its own, with no job id.
   if (result.kind === 'update' && !result.id && ['updated', 'rolled_back'].includes(result.problem)) {
@@ -246,13 +276,15 @@ function onResult(result) {
   if (!entry || entry.final) return;  // someone else's job
   const r = readResult(result);
   if (!r) return;
+  if (entry.job.kind === 'update') {
+    entry.started = true;
+    armQuiet(entry);
+  }
   if (!r.final) {
     updateEntry(entry, 'queued', r.text);
     return;
   }
-  entry.final = true;
-  clearTimeout(entry.timer);
-  updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
+  finish(entry, r);
 }
 
 function send(kind, fields) {
@@ -268,7 +300,8 @@ function send(kind, fields) {
     $('form-error').textContent = 'Ikke forbundet til printeren.';
     return false;
   }
-  const entry = { job, li: addLogEntry(job), final: false, timer: 0 };
+  const entry = { job, li: addLogEntry(job), final: false, timer: 0, quiet: 0, started: false,
+    startVersion: status?.version ?? '' };
   jobs.set(job.id, entry);
   entry.timer = setTimeout(() => {
     if (entry.final || entry.li.dataset.state !== 'sent') return;
