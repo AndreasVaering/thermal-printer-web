@@ -22,6 +22,7 @@ import {
   updateEndFromStatus,
   validHost,
 } from './lib.js';
+import { chatView } from './chat.js';
 import { editorView, mineView, schedulesSection, userToolView } from './mine.js';
 import { checkTool, drawRows, loadPreview, renderJob, renderTool } from './preview.js';
 import { STANDARD_TOOLS, findTool } from './tools.js';
@@ -211,7 +212,7 @@ function connectBroker() {
         const id = pendingTool;
         pendingTool = '';
         go(`mine/${id}`);
-      } else if (/^(mine|edit)\/[a-z0-9-]+$/.test(wanted) && currentRoute !== wanted
+      } else if (/^(mine|edit|chat)\/[a-z0-9-]+$/.test(wanted) && currentRoute !== wanted
         && userTools.some((x) => x.id === wanted.split('/')[1])) {
         show(wanted);  // opened by its address before the list had come
       } else {
@@ -462,6 +463,16 @@ const ctx = {
   schedules: () => schedules,
   go: (route) => go(route),
   afterSave(id) { pendingTool = id; setPaper('receipt'); },
+  async checkToolAsync(text) {
+    const e = await loadPreview();
+    if (!e) return '';  // no checker here: the printer checks it when it's saved
+    previewExports = e;
+    return checkTool(e, text);
+  },
+  openDraft(text) {
+    go('new');
+    view?.setDefinition?.(text);
+  },
   status: () => status,
   settings: () => settings,
   forget() {
@@ -503,6 +514,7 @@ function plansPage(query) {
 const PAGES = {
   plans: (q) => plansPage(q),
   new: () => editorView(ctx),
+  chat: () => chatView(ctx),
   device: () => deviceView(ctx),
   settings: () => settingsView(ctx),
   integrations: () => integrationsView(ctx),
@@ -527,6 +539,19 @@ function show(full) {
   const query = new URLSearchParams(q);
   let [route, arg = ''] = path.split('/');
   const tool = findTool(route);
+  if (route === 'chat' && arg && userTools.some((x) => x.id === arg)) {
+    currentRoute = `chat/${arg}`;
+    previewJob = null;
+    previewKey = '';
+    view = chatView(ctx, arg);
+    $('view').replaceChildren(view.el);
+    setPaper('receipt');
+    view.shown?.();
+    markNav();
+    closeMenu();
+    render();
+    return;
+  }
   const def = (route === 'mine' || route === 'edit') && arg ? userTools.find((x) => x.id === arg) : null;
   if ((route === 'mine' || route === 'edit') && arg && !def) {
     // Not (yet) on the printer's list: show the list; when the printer's
@@ -573,6 +598,7 @@ function renderNav() {
   const items = [...userTools].sort((a, b) => a.title.localeCompare(b.title, 'da'))
     .map((t) => h('li', {}, h('a', { href: `#/mine/${t.id}`, 'data-route': `mine/${t.id}`, text: t.title })));
   items.push(h('li', {}, h('a', { href: '#/new', 'data-route': 'new', class: 'nav-new', text: 'Nyt værktøj' })));
+  items.push(h('li', {}, h('a', { href: '#/chat', 'data-route': 'chat', class: 'nav-claude', text: 'Lav med Claude' })));
   if (!userTools.length) items.unshift(h('li', {}, h('a', { href: '#/mine', 'data-route': 'mine', text: 'Om dine egne værktøjer' })));
   $('nav-mine').replaceChildren(...items);
   markNav();

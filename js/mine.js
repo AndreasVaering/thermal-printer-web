@@ -21,6 +21,7 @@ export function userToolView(def, ctx) {
   const view = toolView(fromDefinition(def), ctx);
   const error = errorLine();
   const actions = h('div', { class: 'actions tool-admin' },
+    h('a', { class: 'button-link', href: `#/chat/${def.id}`, text: 'Ret med Claude' }),
     h('a', { class: 'button-link', href: `#/edit/${def.id}`, text: 'Rediger' }),
     h('a', { class: 'button-link', href: `#/plans?tool=${def.id}`, text: 'Planlæg' }),
     h('button', { type: 'button', class: 'quiet', text: 'Slet', onclick: () => {
