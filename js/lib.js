@@ -8,6 +8,11 @@
 export const MAX_TEXT_BYTES = 2048;
 export const MAX_NAME_BYTES = 24;
 export const LEVELS = ['easy', 'medium', 'hard'];
+export const MAX_DOC_BYTES = 65536;
+export const NEWS_SOURCES = ['dr', 'politiken', 'berlingske', 'bbc'];
+export const MORNING_PUZZLES = ['sudoku', 'crossword', 'chess'];
+// Settings the printer lets the website change (lib/Jobs/Morning in the firmware).
+export const REMOTE_SETTINGS = ['morning-time', 'morning-parts', 'news-sources'];
 
 const encoder = new TextEncoder();
 
@@ -44,12 +49,104 @@ export function buildJob(kind, fields = {}, id = makeId()) {
     if (!LEVELS.includes(level)) throw new Error('Vælg let, mellem eller svær.');
     return fields.source === 'lichess' ? { id, kind, level, source: 'lichess' } : { id, kind, level };
   }
+  if (kind === 'crossword') {
+    const level = fields.level ?? 'medium';
+    if (!LEVELS.includes(level)) throw new Error('Vælg let, mellem eller svær.');
+    return { id, kind, level };
+  }
+  if (kind === 'quote') {
+    return fields.lang === 'da' || fields.lang === 'en' ? { id, kind, lang: fields.lang } : { id, kind };
+  }
+  if (kind === 'news') {
+    const sources = newsSourceList(fields.source);
+    if (sources === null) throw new Error('Ukendt nyhedskilde.');
+    return sources.length ? { id, kind, source: sources.join(',') } : { id, kind };
+  }
+  if (kind === 'morning') return { id, kind };
+  if (kind === 'config') {
+    const key = String(fields.key ?? '');
+    const value = String(fields.value ?? '').trim();
+    if (!REMOTE_SETTINGS.includes(key)) throw new Error('Den indstilling kan ikke ændres herfra.');
+    if (key === 'morning-time' && !validMorningTime(value)) throw new Error('Skriv tiden som TT:MM, fx 07:00.');
+    if (key === 'morning-parts' && parseMorningParts(value) === null) {
+      throw new Error('Vælg citat og nyheder frit, og højst én opgave.');
+    }
+    if (key === 'news-sources') {
+      const list = newsSourceList(value);
+      if (!list || list.length === 0) throw new Error('Vælg mindst én nyhedskilde.');
+    }
+    return { id, kind, key, value };
+  }
+  if (kind === 'doc') {
+    let doc = fields.doc;
+    if (typeof doc === 'string') {
+      try {
+        doc = JSON.parse(doc);
+      } catch (err) {
+        throw new Error(`Dokumentet er ikke gyldig JSON: ${err.message}`);
+      }
+    }
+    if (!doc || typeof doc !== 'object' || doc.v !== 1 || !Array.isArray(doc.blocks)) {
+      throw new Error('Et dokument skal se sådan ud: {"v":1,"blocks":[...]}');
+    }
+    if (doc.blocks.length === 0) throw new Error('Dokumentet har ingen blokke.');
+    if (utf8Length(JSON.stringify(doc)) > MAX_DOC_BYTES) throw new Error('Dokumentet er for stort (højst 64 KB).');
+    return { id, kind, doc };
+  }
   if (kind === 'update') return { id, kind, action: fields.action === 'install' ? 'install' : 'check' };
   if (kind === 'status') return { kind };
   throw new Error(`Ukendt opgave: ${kind}`);
 }
 
 const LEVEL_WORDS = { easy: 'let', medium: 'mellem', hard: 'svær' };
+export const NEWS_NAMES = { dr: 'DR', politiken: 'Politiken', berlingske: 'Berlingske', bbc: 'BBC' };
+const SETTING_WORDS = { 'morning-time': 'Morgenavis, tid', 'morning-parts': 'Morgenavis, indhold', 'news-sources': 'Nyhedskilder' };
+
+// News sources from "dr,bbc", "all" or an array: a list, [] for none (the
+// printer's own setting), or null if one isn't known.
+export function newsSourceList(value) {
+  if (value === undefined || value === null || value === '') return [];
+  const items = (Array.isArray(value) ? value : String(value).split(',')).map((v) => String(v).trim().toLowerCase())
+    .filter(Boolean);
+  if (items.includes('all')) return [...NEWS_SOURCES];
+  if (items.some((v) => !NEWS_SOURCES.includes(v))) return null;
+  return NEWS_SOURCES.filter((v) => items.includes(v));  // printer order, no repeats
+}
+
+export function validMorningTime(value) {
+  if (value === 'off') return true;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(value));
+  return Boolean(m) && Number(m[1]) < 24 && Number(m[2]) < 60;
+}
+
+// "quote,news,crossword" -> { quote, news, puzzle }, or null if the printer
+// would refuse it (unknown part, or more than one puzzle).
+export function parseMorningParts(value) {
+  const parts = String(value ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  if (parts.length === 0) return null;
+  const out = { quote: false, news: false, puzzle: '' };
+  for (const p of parts) {
+    if (p === 'quote') out.quote = true;
+    else if (p === 'news') out.news = true;
+    else if (MORNING_PUZZLES.includes(p) && !out.puzzle) out.puzzle = p;
+    else return null;
+  }
+  return out;
+}
+
+export function formatMorningParts({ quote, news, puzzle }) {
+  return [quote && 'quote', news && 'news', MORNING_PUZZLES.includes(puzzle) && puzzle].filter(Boolean).join(',');
+}
+
+const PART_WORDS = { quote: 'citat', news: 'nyheder', sudoku: 'sudoku', crossword: 'krydsord', chess: 'skakopgave' };
+
+// "citat, nyheder og krydsord"
+export function describeMorningParts(value) {
+  const p = parseMorningParts(value);
+  if (!p) return '';
+  const words = [p.quote && 'quote', p.news && 'news', p.puzzle].filter(Boolean).map((k) => PART_WORDS[k]);
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} og ${words.at(-1)}` : words[0];
+}
 
 // Short receipt-style description of a job, for the log.
 export function describeJob(job) {
@@ -60,6 +157,23 @@ export function describeJob(job) {
   if (job.kind === 'chess') {
     if (job.source === 'lichess') return 'Skak, Lichess';
     return `Skak, ${LEVEL_WORDS[job.level] ?? job.level}`;
+  }
+  if (job.kind === 'crossword') return `Krydsord, ${LEVEL_WORDS[job.level] ?? job.level}`;
+  if (job.kind === 'quote') return job.lang === 'en' ? 'Citat, engelsk' : job.lang === 'da' ? 'Citat, dansk' : 'Citat';
+  if (job.kind === 'news') {
+    return job.source ? `Nyheder: ${job.source.split(',').map((s) => NEWS_NAMES[s] ?? s).join(', ')}` : 'Nyheder';
+  }
+  if (job.kind === 'morning') return 'Morgenavis';
+  if (job.kind === 'config') {
+    let value = job.value;
+    if (job.key === 'morning-parts') value = describeMorningParts(value) || value;
+    if (job.key === 'news-sources') value = value.split(',').map((v) => NEWS_NAMES[v] ?? v).join(', ');
+    if (job.key === 'morning-time' && value === 'off') value = 'fra';
+    return `${SETTING_WORDS[job.key] ?? job.key}: ${value}`;
+  }
+  if (job.kind === 'doc') {
+    const title = job.doc?.blocks?.find((b) => b?.t === 'title')?.text;
+    return title ? `Dokument: ${title.length > 16 ? `${title.slice(0, 15)}…` : title}` : 'Dokument';
   }
   if (job.kind === 'update') return job.action === 'install' ? 'Opdater firmware' : 'Søg efter firmware';
   if (job.kind === 'text') {
@@ -86,6 +200,7 @@ export function readResult(result) {
   if (result.kind === 'update') return readUpdateResult(result);
   if (result.problem === 'queued') return { final: false, ok: true, text: 'I kø' };
   if (result.ok && result.problem === 'printed') return { final: true, ok: true, text: 'Printet' };
+  if (result.ok && result.problem === 'saved') return { final: true, ok: true, text: 'Gemt' };
   const text = result.message || result.detail || 'Kunne ikke printe.';
   return { final: true, ok: false, text };
 }
@@ -187,7 +302,7 @@ export function statusLines(status) {
 //   connection: 'idle' | 'connecting' | 'connected' | 'error'
 export function printerView(connection, status, { busy = false, updating = false, error = '' } = {}) {
   if (connection === 'idle') {
-    return { led: 'off', title: 'Ikke forbundet', detail: 'Udfyld forbindelsen under Indstillinger.', canPrint: false };
+    return { led: 'off', title: 'Ikke forbundet', detail: 'Udfyld Forbindelse i menuen.', canPrint: false };
   }
   if (connection === 'error') {
     return { led: 'problem', title: 'Ingen forbindelse', detail: error || 'Kunne ikke nå printeren.', canPrint: false };

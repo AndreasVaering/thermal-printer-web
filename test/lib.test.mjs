@@ -43,7 +43,7 @@ test('jobs the printer would refuse are caught first', () => {
   assert.throws(() => buildJob('text', { text: '   ' }), /Skriv en besked/);
   assert.throws(() => buildJob('text', { text: 'x'.repeat(2049) }), /for lang/);
   assert.doesNotThrow(() => buildJob('text', { text: 'x'.repeat(2048) }));
-  assert.throws(() => buildJob('crossword'), /Ukendt/);
+  assert.throws(() => buildJob('weather'), /Ukendt/);
 });
 
 test('ids are short and different', () => {
@@ -185,4 +185,51 @@ test('retries and the status tell how an install ended', () => {
   assert.deepEqual(updateEndFromStatus(true, 'v0.3.4', { ...st, update: 'idle', update_progress: -1, update_error: 'download_failed: too slow' }),
     { final: true, ok: false, text: 'Opdateringen mislykkedes (download_failed: too slow)' });
   assert.equal(updateEndFromStatus(true, 'v0.3.4', { online: false }), null);  // restarting
+});
+
+test('new jobs match the firmware format', async () => {
+  const lib = await import('../js/lib.js');
+  assert.deepEqual(buildJob('crossword', { level: 'easy' }, 'c1'), { id: 'c1', kind: 'crossword', level: 'easy' });
+  assert.deepEqual(buildJob('quote', {}, 'q1'), { id: 'q1', kind: 'quote' });
+  assert.deepEqual(buildJob('quote', { lang: 'en' }, 'q2'), { id: 'q2', kind: 'quote', lang: 'en' });
+  assert.deepEqual(buildJob('news', { source: ['bbc', 'dr'] }, 'n1'), { id: 'n1', kind: 'news', source: 'dr,bbc' });
+  assert.deepEqual(buildJob('news', { source: [] }, 'n2'), { id: 'n2', kind: 'news' });
+  assert.deepEqual(buildJob('news', { source: 'all' }, 'n3'), { id: 'n3', kind: 'news', source: 'dr,politiken,berlingske,bbc' });
+  assert.throws(() => buildJob('news', { source: ['tv2'] }), /Ukendt/);
+  assert.deepEqual(buildJob('morning', {}, 'm1'), { id: 'm1', kind: 'morning' });
+  assert.deepEqual(buildJob('config', { key: 'morning-time', value: '06:45' }, 'k1'),
+    { id: 'k1', kind: 'config', key: 'morning-time', value: '06:45' });
+  assert.deepEqual(buildJob('config', { key: 'morning-time', value: 'off' }, 'k2').value, 'off');
+  assert.throws(() => buildJob('config', { key: 'morning-time', value: '25:00' }), /TT:MM/);
+  assert.throws(() => buildJob('config', { key: 'wifi-password', value: 'x' }), /herfra/);
+  assert.throws(() => buildJob('config', { key: 'morning-parts', value: 'sudoku,chess' }), /højst én/);
+  assert.throws(() => buildJob('config', { key: 'news-sources', value: '' }), /mindst én/);
+  const doc = buildJob('doc', { doc: '{"v":1,"blocks":[{"t":"title","text":"Hej"}]}' }, 'd1');
+  assert.deepEqual(doc, { id: 'd1', kind: 'doc', doc: { v: 1, blocks: [{ t: 'title', text: 'Hej' }] } });
+  assert.throws(() => buildJob('doc', { doc: '{"v":1,' }), /gyldig JSON/);
+  assert.throws(() => buildJob('doc', { doc: '{"v":2,"blocks":[]}' }), /"v":1/);
+  assert.throws(() => buildJob('doc', { doc: { v: 1, blocks: [] } }), /ingen blokke/);
+  const big = { v: 1, blocks: [{ t: 'text', text: 'x'.repeat(lib.MAX_DOC_BYTES) }] };
+  assert.throws(() => buildJob('doc', { doc: big }), /for stort/);
+});
+
+test('new jobs are described on the receipt', () => {
+  assert.equal(describeJob({ kind: 'crossword', level: 'hard' }), 'Krydsord, svær');
+  assert.equal(describeJob({ kind: 'news', source: 'dr,bbc' }), 'Nyheder: DR, BBC');
+  assert.equal(describeJob({ kind: 'morning' }), 'Morgenavis');
+  assert.equal(describeJob({ kind: 'config', key: 'morning-time', value: '07:00' }), 'Morgenavis, tid: 07:00');
+  assert.equal(describeJob({ kind: 'doc', doc: { v: 1, blocks: [{ t: 'title', text: 'Indkøb' }] } }), 'Dokument: Indkøb');
+  assert.deepEqual(readResult({ id: 'k', kind: 'config', ok: true, problem: 'saved' }), { final: true, ok: true, text: 'Gemt' });
+});
+
+test('morning paper parts', async () => {
+  const { parseMorningParts, formatMorningParts, describeMorningParts, validMorningTime } = await import('../js/lib.js');
+  assert.deepEqual(parseMorningParts('quote,news,crossword'), { quote: true, news: true, puzzle: 'crossword' });
+  assert.equal(parseMorningParts('sudoku,chess'), null);
+  assert.equal(parseMorningParts('weather'), null);
+  assert.equal(parseMorningParts(''), null);
+  assert.equal(formatMorningParts({ quote: true, news: false, puzzle: 'chess' }), 'quote,chess');
+  assert.equal(describeMorningParts('quote,news,crossword'), 'citat, nyheder og krydsord');
+  assert.equal(describeMorningParts('news'), 'nyheder');
+  assert.ok(validMorningTime('07:00') && validMorningTime('off') && !validMorningTime('7') && !validMorningTime('12:60'));
 });
