@@ -227,7 +227,9 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
     else saved.textContent = `Sendt til printeren: ${name}, ${describeDays(schedule.days)} kl. ${time.value}.`;
   } });
 
+  const warn = h('div');
   const render = () => {
+    warn.replaceChildren(...[topicsWarning(ctx, 'schedules')].filter(Boolean));
     const items = ctx.schedules();
     if (!items.length) {
       list.replaceChildren(h('li', { class: 'empty-line', text: 'Ingen planer endnu.' }));
@@ -251,7 +253,7 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
   const el = h('div', {},
     h('h2', { class: 'section-title', text: 'Andre planer' }),
     h('p', { class: 'note', text: 'Ethvert værktøj, også dine egne, kan printes af sig selv på faste tidspunkter.' }),
-    list, listError,
+    warn, list, listError,
     h('h3', { class: 'sub-title', text: 'Ny plan' }),
     h('div', { class: 'tool-form' },
       h('div', { class: 'field' }, h('label', { for: 'plan-what', text: 'Hvad skal printes' }), what),
@@ -282,11 +284,23 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
   };
 }
 
+// When the broker's rules were made before tools and schedules existed.
+export function topicsWarning(ctx, topic) {
+  const missing = ctx.missingTopics?.() ?? [];
+  const hit = missing.find((t) => t.endsWith(`/${topic}`));
+  if (!hit) return null;
+  return h('p', { class: 'warning' }, `Brokeren lader ikke hjemmesiden læse ${hit}. Tilføj en regel i EMQX-konsollen under `,
+    h('em', { text: 'Access Control → Client Authorization' }),
+    `: web må abonnere på ${hit}, og printer må publicere på det. Se docs/mqtt.md.`);
+}
+
 // ---- About (no tools yet) ------------------------------------------------------------
 
 export function mineView(ctx) {
   const list = h('ul', { class: 'schedule-list' });
+  const warn = h('div');
   const render = () => {
+    warn.replaceChildren(...[topicsWarning(ctx, 'tools')].filter(Boolean));
     const tools = ctx.userTools();
     list.replaceChildren(...(tools.length ? tools.map((t) => h('li', {},
       h('div', { class: 'schedule-text' }, h('a', { href: `#/mine/${t.id}`, text: t.title }),
@@ -297,7 +311,7 @@ export function mineView(ctx) {
   return {
     el: h('section', { class: 'view' },
       pageHead('Mine værktøjer', 'Værktøjer, du selv har lavet eller tilpasset. De gemmes på printeren, så alle, der bruger den, ser dem.'),
-      list,
+      warn, list,
       h('div', { class: 'actions' }, h('a', { class: 'button-link primary', href: '#/new', text: 'Nyt værktøj' }))),
     title: 'Mine værktøjer',
     shown: render,

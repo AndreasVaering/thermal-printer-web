@@ -271,6 +271,12 @@ button[hidden] { display: none; }
 .button-link.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
 .button-link.primary:hover { background: #000; }
 
+.warning {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--led-joining);
+  background: rgb(255 255 255 / 0.55);
+}
 .admin { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .sub-title { margin: 2rem 0 0.75rem; font-size: 1.125rem; }
 .quiet-text { color: var(--quiet); }

@@ -81,6 +81,7 @@ let status = null;
 let userTools = [];      // tool/1 definitions the printer keeps (<prefix>/tools)
 let schedules = [];      // schedules the printer keeps (<prefix>/schedules)
 let pendingTool = '';    // a tool just saved: open its page when the printer lists it
+let missingTopics = [];  // topics the broker won't let the website read (old access rules)
 const jobs = new Map();  // id -> { job, li, final, timer }
 let view = null;         // the page in the middle
 
@@ -185,11 +186,14 @@ function connectBroker() {
     connectionMessage = '';
     const t = topics();
     client.subscribe([t.status, t.result, t.tools, t.schedules], { qos: 1 }, (err, granted) => {
-      const refused = (granted || []).filter((g) => g.qos > 2);
-      if (err || refused.length) {
+      // status and result are needed; tools and schedules came later (firmware
+      // 0.9), and a broker set up before then may not allow them yet.
+      const refused = new Set((granted || []).filter((g) => g.qos > 2).map((g) => g.topic));
+      if (err || refused.has(t.status) || refused.has(t.result)) {
         connection = 'error';
         connectionMessage = 'Login\'et må ikke læse printerens emner. Tjek reglerne i broker-konsollen.';
       }
+      missingTopics = [t.tools, t.schedules].filter((x) => refused.has(x));
       render();
     });
     render();
@@ -460,6 +464,7 @@ const ctx = {
     return checkTool(previewExports, text);
   },
   userTools: () => userTools,
+  missingTopics: () => missingTopics,
   schedules: () => schedules,
   go: (route) => go(route),
   afterSave(id) { pendingTool = id; setPaper('receipt'); },
