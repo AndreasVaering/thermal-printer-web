@@ -37,3 +37,45 @@ test('the chess level is off for the Lichess puzzle', () => {
   assert.equal(fieldDisabled(level, { source: 'builtin' }), false);
   assert.equal(fieldDisabled(level, { source: 'lichess' }), true);
 });
+
+test('a user-made tool becomes a form and a tool job', async () => {
+  const { fromDefinition, presetDefinition } = await import('../js/tools.js');
+  const def = {
+    tool: 1, id: 'indkob', title: 'Indkøb',
+    fields: [
+      { name: 'items', type: 'list', label: 'Varer', default: ['Mælk'] },
+      { name: 'store', type: 'choice', label: 'Butik', options: ['netto', { value: 'irma', label: 'Irma' }] },
+      { name: 'n', type: 'number', label: 'Antal', min: 2, max: 5 },
+      { name: 'big', type: 'toggle', label: 'Stor' },
+    ],
+    job: { kind: 'doc', doc: { v: 1, blocks: [{ t: 'check', items: '{{items}}' }] } },
+  };
+  const tool = fromDefinition(def);
+  assert.equal(tool.kind, 'tool');
+  assert.deepEqual(tool.fields[1].options, [{ value: 'netto', label: 'netto' }, { value: 'irma', label: 'Irma' }]);
+  const values = initialValues(tool);
+  assert.deepEqual(values, { items: ['Mælk'], store: 'netto', n: 2, big: false });  // as the printer's defaults
+  assert.deepEqual(buildJob('tool', tool.wrap(values), 'x'),
+    { id: 'x', kind: 'tool', tool: 'indkob', values: { items: ['Mælk'], store: 'netto', n: 2, big: false } });
+  const preset = presetDefinition('svaer', 'Svær sudoku', 'sudoku', buildJob('sudoku', { level: 'hard' }, 'id1'));
+  assert.deepEqual(preset, { tool: 1, id: 'svaer', title: 'Svær sudoku', summary: '', job: { kind: 'sudoku', level: 'hard' } });
+});
+
+test('tool and schedule jobs are checked before they go out', async () => {
+  const { slugify, describeDays } = await import('../js/lib.js');
+  assert.equal(slugify('Indkøbsseddel til Irma!'), 'indkoebsseddel-til-irma');
+  assert.equal(slugify('  '), 'vaerktoej');
+  assert.equal(slugify('En meget lang plan med mange ord', 15), 'en-meget-lang-p');
+  assert.equal(describeDays(['mon', 'wed', 'fri']), 'man, ons og fre');
+  assert.equal(describeDays('weekdays'), 'hverdage');
+  assert.equal(describeDays(['sat', 'sun']), 'weekend');
+  assert.throws(() => buildJob('tool', { tool: 'Bad Id' }), /Ukendt/);
+  assert.throws(() => buildJob('tool-save', { tool: '{"tool":1,' }), /gyldig JSON/);
+  assert.throws(() => buildJob('tool-save', { tool: { tool: 1, id: 'Æ' } }), /gyldigt "id"/);
+  const s = { schedule: 1, id: 'fre', time: '16:00', days: ['fri'], job: { kind: 'quote' } };
+  assert.deepEqual(buildJob('schedule-save', { schedule: s }, 'k'), { id: 'k', kind: 'schedule-save', schedule: s });
+  assert.throws(() => buildJob('schedule-save', { schedule: { ...s, days: [] } }), /mindst én dag/);
+  assert.throws(() => buildJob('schedule-save', { schedule: { ...s, time: '25:00' } }), /TT:MM/);
+  assert.throws(() => buildJob('schedule-save', { schedule: { ...s, id: 'a-very-long-plan-id' } }), /gyldigt id/);
+  assert.deepEqual(buildJob('schedule-delete', { schedule: 'fre' }, 'd'), { id: 'd', kind: 'schedule-delete', schedule: 'fre' });
+});

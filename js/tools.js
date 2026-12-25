@@ -161,15 +161,77 @@ export function findTool(id) {
   return STANDARD_TOOLS.find((t) => t.id === id) ?? null;
 }
 
-// Starting values for a tool's form.
+// Starting values for a tool's form. Without a default, the same as the
+// printer's (firmware lib/Tools): "" / [] / false / the first option / 0 (or
+// the range's end nearest 0).
 export function initialValues(tool, status = null) {
   const values = {};
   for (const f of tool.fields) {
     const fromStatus = f.fromStatus?.(status);
-    values[f.name] = fromStatus ?? (Array.isArray(f.default) ? [...f.default] : f.default ?? '');
+    if (fromStatus) values[f.name] = fromStatus;
+    else if (f.default !== undefined) values[f.name] = Array.isArray(f.default) ? [...f.default] : f.default;
+    else if (f.type === 'list' || f.type === 'multi') values[f.name] = [];
+    else if (f.type === 'toggle') values[f.name] = false;
+    else if (f.type === 'choice') values[f.name] = f.options?.[0]?.value ?? '';
+    else if (f.type === 'number') values[f.name] = f.min > 0 ? f.min : (f.max < 0 ? f.max : 0);
+    else values[f.name] = '';
   }
   return values;
 }
+
+// A user-made tool (tool/1, firmware docs/tool.md) as a tool for the form
+// renderer. Its job is a "tool" job: the printer fills the template in.
+export function fromDefinition(def) {
+  const fields = (def.fields ?? []).map((f) => {
+    const field = { name: f.name, type: f.type, label: f.label, hint: f.hint, placeholder: f.placeholder,
+      min: f.min, max: f.max, maxBytes: f.maxLength };
+    if (f.options) {
+      field.options = f.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.value, label: o.label ?? o.value }));
+    }
+    if (f.default !== undefined) field.default = f.default;
+    if (f.type === 'text' && !field.maxBytes) field.maxBytes = 200;
+    if (f.type === 'textarea') field.rows = 5;
+    return field;
+  });
+  return {
+    id: def.id,
+    kind: 'tool',
+    user: true,
+    title: def.title,
+    summary: def.summary ?? '',
+    button: def.button || 'Print',
+    fields,
+    definition: def,
+    wrap: (values) => ({ tool: def.id, values }),
+  };
+}
+
+// A preset: a standard tool with its values fixed, saved as a tool/1 without fields.
+export function presetDefinition(id, title, kind, job) {
+  const { id: _drop, ...rest } = job;
+  return { tool: 1, id, title, summary: '', job: { ...rest, kind } };
+}
+
+// An example to start from in the editor.
+export const EXAMPLE_TOOL = `{
+  "tool": 1,
+  "id": "indkob",
+  "title": "Indkøbsseddel",
+  "summary": "Faste varer, dagens ekstra og en note.",
+  "button": "Print sedlen",
+  "fields": [
+    { "name": "items", "type": "list", "label": "Varer", "default": ["Mælk", "Rugbrød", "Æbler"] },
+    { "name": "note", "type": "text", "label": "Note", "placeholder": "Valgfri" },
+    { "name": "sudoku", "type": "toggle", "label": "Med en sudoku" }
+  ],
+  "job": { "kind": "doc", "doc": { "v": 1, "blocks": [
+    { "t": "title", "text": "Indkøb" },
+    { "t": "text", "text": "{date}" },
+    { "t": "check", "items": "{{items}}" },
+    { "t": "text", "text": "Note: {{note}}", "if": "note" },
+    { "t": "sudoku", "level": "easy", "if": "sudoku" }
+  ] } }
+}`;
 
 // Whether a field is switched off by another field's value.
 export function fieldDisabled(field, values) {

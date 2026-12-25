@@ -22,10 +22,11 @@ import {
   updateEndFromStatus,
   validHost,
 } from './lib.js';
-import { drawRows, loadPreview, renderJob } from './preview.js';
+import { editorView, mineView, schedulesSection, userToolView } from './mine.js';
+import { checkTool, drawRows, loadPreview, renderJob, renderTool } from './preview.js';
 import { STANDARD_TOOLS, findTool } from './tools.js';
 import {
-  deviceView, h, integrationsView, mineView, plansView, settingsView, toolView,
+  deviceView, h, integrationsView, plansView, settingsView, toolView,
 } from './views.js';
 
 const STORE_KEY = 'thermal-printer-web.settings';
@@ -76,6 +77,9 @@ let client = null;
 let connection = 'idle';
 let connectionMessage = '';
 let status = null;
+let userTools = [];      // tool/1 definitions the printer keeps (<prefix>/tools)
+let schedules = [];      // schedules the printer keeps (<prefix>/schedules)
+let pendingTool = '';    // a tool just saved: open its page when the printer lists it
 const jobs = new Map();  // id -> { job, li, final, timer }
 let view = null;         // the page in the middle
 
@@ -83,6 +87,8 @@ const topics = () => ({
   job: `${settings.prefix}/job`,
   result: `${settings.prefix}/result`,
   status: `${settings.prefix}/status`,
+  tools: `${settings.prefix}/tools`,
+  schedules: `${settings.prefix}/schedules`,
 });
 
 function busyUpdating(installOnly = false) {
@@ -93,7 +99,8 @@ function busyUpdating(installOnly = false) {
 }
 
 function busy() {
-  for (const j of jobs.values()) if (!j.final && !['update', 'config', 'status'].includes(j.job.kind)) return true;
+  const quiet = ['update', 'config', 'status', 'tool-save', 'tool-delete', 'schedule-save', 'schedule-delete'];
+  for (const j of jobs.values()) if (!j.final && !quiet.includes(j.job.kind)) return true;
   return false;
 }
 
@@ -176,7 +183,7 @@ function connectBroker() {
     connection = 'connected';
     connectionMessage = '';
     const t = topics();
-    client.subscribe([t.status, t.result], { qos: 1 }, (err, granted) => {
+    client.subscribe([t.status, t.result, t.tools, t.schedules], { qos: 1 }, (err, granted) => {
       const refused = (granted || []).filter((g) => g.qos > 2);
       if (err || refused.length) {
         connection = 'error';
@@ -196,6 +203,22 @@ function connectBroker() {
       followUpdates();
     } else if (topic === t.result) {
       onResult(msg);
+    } else if (topic === t.tools) {
+      userTools = Array.isArray(msg.tools) ? msg.tools.filter((x) => x && typeof x.id === 'string') : [];
+      renderNav();
+      const wanted = routeFromHash();
+      if (pendingTool && userTools.some((x) => x.id === pendingTool)) {
+        const id = pendingTool;
+        pendingTool = '';
+        go(`mine/${id}`);
+      } else if (/^(mine|edit)\/[a-z0-9-]+$/.test(wanted) && currentRoute !== wanted
+        && userTools.some((x) => x.id === wanted.split('/')[1])) {
+        show(wanted);  // opened by its address before the list had come
+      } else {
+        refreshUserToolPage();
+      }
+    } else if (topic === t.schedules) {
+      schedules = Array.isArray(msg.schedules) ? msg.schedules.filter((x) => x && typeof x.id === 'string') : [];
     }
     render();
   });
@@ -285,8 +308,9 @@ function onResult(result) {
   finish(entry, r);
 }
 
-// Sends a job. Returns '' when it went out, else why not (Danish).
-function send(kind, fields = {}) {
+// Sends a job. Returns '' when it went out, else why not (Danish). `label`
+// names it on the receipt (a user-made tool's title).
+function send(kind, fields = {}, label = undefined) {
   let job;
   try {
     job = buildJob(kind, fields);
@@ -298,10 +322,10 @@ function send(kind, fields = {}) {
     client.publish(topics().job, JSON.stringify(job), { qos: 1 });
     return '';
   }
-  const entry = { job, li: addLogEntry(job), final: false, timer: 0, quiet: 0, started: false,
+  const entry = { job, li: addLogEntry(job, label ?? describeJob(job)), final: false, timer: 0, quiet: 0, started: false,
     startVersion: status?.version ?? '' };
   jobs.set(job.id, entry);
-  const wait = kind === 'update' ? NO_ANSWER_UPDATE_MS : ['news', 'doc', 'morning'].includes(kind) ? NO_ANSWER_NEWS_MS
+  const wait = kind === 'update' ? NO_ANSWER_UPDATE_MS : ['news', 'doc', 'morning', 'tool'].includes(kind) ? NO_ANSWER_NEWS_MS
     : NO_ANSWER_MS;
   entry.timer = setTimeout(() => {
     if (entry.final || entry.li.dataset.state !== 'sent') return;
@@ -327,6 +351,7 @@ let paperMode = 'receipt';   // 'preview' on tool pages until something is print
 let previewJob = null;       // { kind, fields } from the tool on screen
 let previewKey = '';
 let previewOk = true;        // false once the module failed to load
+let previewExports = null;   // the loaded module, for the editor's synchronous check
 
 function setPaper(mode) {
   const canPreview = previewOk && previewJob !== null;
@@ -347,24 +372,51 @@ async function drawPreview() {
     setPaper('receipt');
     return;
   }
+  previewExports = e;
   if (wanted !== previewJob) return;  // the page changed while loading
   const canvas = $('preview-canvas');
   const note = $('preview-note');
-  let job;
-  try {
-    job = buildJob(wanted.kind, wanted.fields, 'preview');
-  } catch (err) {
-    previewKey = '';
-    canvas.hidden = true;
-    note.textContent = err.message;
-    return;
-  }
   const opts = { newsSources: status?.news_sources ?? '', morningParts: status?.morning_parts ?? '' };
   const now = new Date();
-  const key = JSON.stringify([job, opts, localDay(now), minuteOfDay(now)]);
+  let render;  // () => result, and a key for "nothing changed"
+  let key;
+  if (wanted.draft !== undefined) {  // the editor: a tool definition with its defaults
+    if (wanted.draft === null) {
+      canvas.hidden = true;
+      note.textContent = 'Forhåndsvisningen kommer, når definitionen kan gemmes.';
+      previewKey = '';
+      return;
+    }
+    key = JSON.stringify(['draft', wanted.draft, opts, localDay(now), minuteOfDay(now)]);
+    render = () => renderTool(e, wanted.draft, '', { ...opts, date: now });
+  } else {
+    let job;
+    try {
+      job = buildJob(wanted.kind, wanted.fields, 'preview');
+    } catch (err) {
+      previewKey = '';
+      canvas.hidden = true;
+      note.textContent = err.message;
+      return;
+    }
+    if (job.kind === 'tool') {
+      const def = userTools.find((x) => x.id === job.tool);
+      if (!def) {
+        canvas.hidden = true;
+        note.textContent = 'Værktøjet findes ikke på printeren.';
+        return;
+      }
+      const defText = JSON.stringify(def);
+      key = JSON.stringify([defText, job.values, opts, localDay(now), minuteOfDay(now)]);
+      render = () => renderTool(e, defText, JSON.stringify(job.values ?? {}), { ...opts, date: now });
+    } else {
+      key = JSON.stringify([job, opts, localDay(now), minuteOfDay(now)]);
+      render = () => renderJob(e, job, { ...opts, date: now });
+    }
+  }
   if (key === previewKey) return;
   previewKey = key;
-  const r = renderJob(e, job, { ...opts, date: now });
+  const r = render();
   if (r.refused) {
     canvas.hidden = true;
     note.textContent = `Printeren ville sige nej: ${r.refused}`;
@@ -393,6 +445,23 @@ const ctx = {
     drawPreview();
   },
   printed() { setPaper('receipt'); },
+  previewDraft(text) {
+    previewJob = { draft: text };
+    if (paperMode !== 'preview') setPaper('preview');
+    drawPreview();
+  },
+  // '' if the printer would save the tool, its reason if not, null while the checker loads.
+  checkTool(text) {
+    if (!previewExports) {
+      loadPreview().then((e) => { previewExports = e; view?.recheck?.(); });
+      return null;
+    }
+    return checkTool(previewExports, text);
+  },
+  userTools: () => userTools,
+  schedules: () => schedules,
+  go: (route) => go(route),
+  afterSave(id) { pendingTool = id; setPaper('receipt'); },
   status: () => status,
   settings: () => settings,
   forget() {
@@ -420,17 +489,30 @@ const ctx = {
   },
 };
 
+function plansPage(query) {
+  const v = plansView(ctx);
+  const more = schedulesSection(ctx, { tool: query.get('tool') ?? '' });
+  v.el.append(more.el);
+  return {
+    ...v,
+    shown() { more.shown(); },
+    update(st) { v.update(st); more.update(st); },
+  };
+}
+
 const PAGES = {
-  plans: () => plansView(ctx),
+  plans: (q) => plansPage(q),
+  new: () => editorView(ctx),
   device: () => deviceView(ctx),
   settings: () => settingsView(ctx),
   integrations: () => integrationsView(ctx),
   mine: () => mineView(ctx),
 };
 
+// "#/sudoku", "#/mine/indkob", "#/edit/indkob", "#/plans?tool=indkob"
 function routeFromHash() {
-  const m = /^#\/([a-z-]+)/.exec(location.hash);
-  return m ? m[1] : '';
+  const m = /^#\/([a-z-]+(?:\/[a-z0-9-]+)?)(\?.*)?$/.exec(location.hash);
+  return m ? m[1] + (m[2] ?? '') : '';
 }
 
 function go(route) {
@@ -438,20 +520,34 @@ function go(route) {
   show(route);
 }
 
-function show(route) {
+let currentRoute = '';
+
+function show(full) {
+  const [path, q = ''] = full.split('?');
+  const query = new URLSearchParams(q);
+  let [route, arg = ''] = path.split('/');
   const tool = findTool(route);
-  if (!tool && !PAGES[route]) route = 'text';
+  const def = (route === 'mine' || route === 'edit') && arg ? userTools.find((x) => x.id === arg) : null;
+  if ((route === 'mine' || route === 'edit') && arg && !def) {
+    // Not (yet) on the printer's list: show the list; when the printer's
+    // tools arrive, the tools handler opens the one asked for.
+    route = 'mine';
+    arg = '';
+  }
+  if (!tool && !PAGES[route] && !def) route = 'text';
+  currentRoute = def ? `${route}/${arg}` : route;
   previewJob = null;
   previewKey = '';
-  view = tool ? toolView(tool, ctx) : PAGES[route]();
+  if (def) {
+    shownDefinition = JSON.stringify(def);
+    view = route === 'edit' ? editorView(ctx, def) : userToolView(def, ctx);
+  }
+  else view = tool ? toolView(tool, ctx) : PAGES[route](query);
   const main = $('view');
   main.replaceChildren(view.el);
   setPaper(tool ? 'preview' : 'receipt');
   view.shown?.();
-  for (const a of document.querySelectorAll('.sidebar a[data-route]')) {
-    if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
-  }
+  markNav();
   closeMenu();
   render();
 }
@@ -463,8 +559,41 @@ window.addEventListener('hashchange', () => {
 
 // ---- Sidebar ---------------------------------------------------------------------
 
+function markNav() {
+  for (const a of document.querySelectorAll('.sidebar a[data-route]')) {
+    if (a.dataset.route === currentRoute) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  }
+}
+
 $('nav-tools').replaceChildren(...STANDARD_TOOLS.map((t) =>
   h('li', {}, h('a', { href: `#/${t.id}`, 'data-route': t.id, text: t.title }))));
+
+function renderNav() {
+  const items = [...userTools].sort((a, b) => a.title.localeCompare(b.title, 'da'))
+    .map((t) => h('li', {}, h('a', { href: `#/mine/${t.id}`, 'data-route': `mine/${t.id}`, text: t.title })));
+  items.push(h('li', {}, h('a', { href: '#/new', 'data-route': 'new', class: 'nav-new', text: 'Nyt værktøj' })));
+  if (!userTools.length) items.unshift(h('li', {}, h('a', { href: '#/mine', 'data-route': 'mine', text: 'Om dine egne værktøjer' })));
+  $('nav-mine').replaceChildren(...items);
+  markNav();
+}
+renderNav();
+
+// When the printer's list changes, a user tool's page is rebuilt with the new definition.
+let shownDefinition = '';
+function refreshUserToolPage() {
+  const [route, arg] = currentRoute.split('/');
+  if (route !== 'mine' || !arg) {
+    if (route === 'mine' && !arg) view?.update(state());
+    return;
+  }
+  const def = userTools.find((x) => x.id === arg);
+  const text = JSON.stringify(def ?? null);
+  if (text === shownDefinition) return;
+  shownDefinition = text;
+  if (!def) { go('mine'); return; }
+  show(`mine/${arg}`);
+}
 
 const menuButton = $('menu-button');
 function closeMenu() {

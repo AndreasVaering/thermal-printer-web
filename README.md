@@ -15,7 +15,12 @@ its own.
    sudoku, crossword, chess, monster name tag, print document) and the pages:
    **Planer** (when the morning paper prints and what's in it), **Integrationer**,
    **Forbindelse** and **Printeren** (status, firmware updates).
-4. The printer on the right shows its state and a receipt of what you printed.
+4. **Mine værktøjer**: save a standard tool with your choices ("Svær sudoku"),
+   or build your own: fields and a job template (format in
+   [docs/tool.md](docs/tool.md)). Tools are kept on the printer, so everyone
+   using it sees them and schedules can print them. **Planer** schedules any
+   tool, yours too ([docs/schedule.md](docs/schedule.md)).
+5. The printer on the right shows its state and a receipt of what you printed.
    Its light copies the board's LED: green breath = ready, blue pulse =
    printing, red blink = paper out / cover open / no answer, grey = offline.
 
@@ -39,6 +44,10 @@ At home you can also use the printer's own page at http://printer.local.
   new file here. `js/preview.js` loads it; it only draws into its own memory.
   News headlines and Lichess's puzzle show placeholders: the printer fetches
   those when it prints.
+- `js/mine.js`: your own tools (page, editor) and schedules. The printer keeps
+  them and publishes them retained on `<prefix>/tools` and `<prefix>/schedules`;
+  the editor checks a tool with the printer's own code (`tp_check_tool`) before
+  it's sent. `docs/tool.md` and `docs/schedule.md` are copies of the firmware's.
 - `js/tools.js` describes the standard tools as data (fields and the job they
   send); `js/views.js` turns that into forms and builds the other pages. User-made
   tools (`tool/1`) will use the same description.

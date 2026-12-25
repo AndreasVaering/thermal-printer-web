@@ -79,6 +79,24 @@ export function renderJob(e, job, { date = new Date(), newsSources = '', morning
   return { height, rows: new Uint8Array(e.memory.buffer, e.tp_rows(), height * 48).slice() };
 }
 
+// A user-made tool (tool/1 text) filled in with values (JSON text, "" for its
+// defaults): same answers as renderJob.
+export function renderTool(e, toolText, valuesText = '', { date = new Date(), newsSources = '', morningParts = '' } = {}) {
+  const mask = (fn, list) => (list ? withString(e, list, (p) => Math.max(0, fn(p))) : 0);
+  const news = mask(e.tp_news_mask, newsSources);
+  const parts = mask(e.tp_parts_mask, morningParts);
+  const height = withString(e, toolText, (tp, tn) => withString(e, valuesText, (vp, vn) =>
+    e.tp_render_tool(tp, tn, vp, vn, localDay(date), minuteOfDay(date), 1, news, parts)));
+  if (height < 0) return { refused: cString(e, e.tp_why()) };
+  if (height === 0) return { nothing: true };
+  return { height, rows: new Uint8Array(e.memory.buffer, e.tp_rows(), height * 48).slice() };
+}
+
+// '' if the printer would save this tool, else why (English).
+export function checkTool(e, toolText) {
+  return withString(e, toolText, (p, n) => (e.tp_check_tool(p, n) === 0 ? '' : cString(e, e.tp_why())));
+}
+
 // Draws a rendered job on a canvas, one canvas pixel per printer dot.
 export function drawRows(canvas, { height, rows }, ink = [38, 38, 45], paper = [253, 253, 248]) {
   canvas.width = 384;

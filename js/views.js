@@ -76,6 +76,13 @@ function textField(field, value, onChange) {
   let input;
   if (field.type === 'text') {
     input = h('input', { id, value, autocomplete: 'off', placeholder: field.placeholder ?? '', oninput: onChange });
+  } else if (field.type === 'number') {
+    input = h('input', { id, type: 'number', step: 1, value: String(value ?? ''), min: field.min, max: field.max,
+      inputMode: 'numeric', class: 'number', oninput: onChange });
+  } else if (field.type === 'list') {
+    input = h('textarea', { id, rows: Math.max(4, (value?.length ?? 0) + 1), spellcheck: true, oninput: onChange,
+      class: 'paper-input list', placeholder: field.placeholder ?? 'Én pr. linje' });
+    input.value = Array.isArray(value) ? value.join('\n') : value ?? '';
   } else {
     input = h('textarea', {
       id, rows: field.rows ?? 4, spellcheck: field.type !== 'json', oninput: onChange,
@@ -84,6 +91,7 @@ function textField(field, value, onChange) {
     input.value = value;
   }
   wrap.append(input);
+  if (field.type === 'list') wrap.append(h('p', { class: 'hint', text: 'Én pr. linje.' }));
   const note = h('p', { class: 'count', 'aria-live': 'polite' });
   wrap.append(note);
   if (field.hint) wrap.append(h('p', { class: 'hint', text: field.hint }));
@@ -109,9 +117,15 @@ function textField(field, value, onChange) {
   return { wrap, input, refresh };
 }
 
+function listValue(text) {
+  return text.split('\n').map((l) => l.trim()).filter(Boolean);
+}
+
 // ---- A tool --------------------------------------------------------------------
 
-export function toolView(tool, ctx) {
+// embedded: no print button; the caller reads values() (for the editor and
+// the schedule form) and gets the preview as usual.
+export function toolView(tool, ctx, { embedded = false } = {}) {
   const values = initialValues(tool, ctx.status());
   let seed = randomSeed();  // tools with a "seed": the preview's random choices are the printed ones
   let lastStatus = null;
@@ -132,9 +146,13 @@ export function toolView(tool, ctx) {
 
   const currentFields = () => {
     const fields = {};
-    for (const f of tool.fields) if (!fieldDisabled(f, values)) fields[f.name] = values[f.name];
+    for (const f of tool.fields) {
+      if (!fieldDisabled(f, values) && values[f.name] !== undefined && !Number.isNaN(values[f.name])) {
+        fields[f.name] = values[f.name];
+      }
+    }
     if (tool.seed) fields.seed = seed;
-    return fields;
+    return tool.wrap ? tool.wrap(fields) : fields;
   };
   // show: bring the preview forward (a change by the user), or only keep it current.
   const preview = (show = true) => ctx.preview?.(tool.kind, currentFields(), show);
@@ -146,7 +164,13 @@ export function toolView(tool, ctx) {
       sync();
       preview();
     };
-    if (field.type === 'choice' || field.type === 'multi') {
+    if (field.type === 'toggle') {
+      const box = h('input', { type: 'checkbox', checked: Boolean(values[field.name]), onchange: changed(field.name) });
+      const fs = h('div', { class: 'field' }, h('label', { class: 'choice' }, box, h('span', { text: field.label })),
+        field.hint ? h('p', { class: 'hint', text: field.hint }) : null);
+      controls.set(field.name, { el: fs, read: () => box.checked, write: (v) => { box.checked = Boolean(v); } });
+      form.append(fs);
+    } else if (field.type === 'choice' || field.type === 'multi') {
       const type = field.type === 'choice' ? 'radio' : 'checkbox';
       const fs = choiceField(field, values[field.name], changed(field.name), type);
       controls.set(field.name, {
@@ -160,10 +184,13 @@ export function toolView(tool, ctx) {
       form.append(fs);
     } else {
       const t = textField(field, values[field.name], changed(field.name));
+      const read = field.type === 'list' ? () => listValue(t.input.value)
+        : field.type === 'number' ? () => (t.input.value === '' ? undefined : Number.parseInt(t.input.value, 10))
+          : () => t.input.value;
       controls.set(field.name, {
         el: t.input,
-        read: () => t.input.value,
-        write: (v) => { t.input.value = v; t.refresh(); },
+        read,
+        write: (v) => { t.input.value = Array.isArray(v) ? v.join('\n') : v ?? ''; t.refresh(); },
       });
       form.append(t.wrap);
     }
@@ -173,13 +200,16 @@ export function toolView(tool, ctx) {
     seed = randomSeed();
     preview();
   } }) : null;
-  form.append(note, error, h('div', { class: 'actions' }, button, reroll));
+  const actionRow = embedded ? (reroll ? h('div', { class: 'actions' }, reroll) : null)
+    : h('div', { class: 'actions' }, button, reroll);
+  form.append(...[note, error, actionRow].filter(Boolean));
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     error.textContent = '';
     for (const f of tool.fields) values[f.name] = controls.get(f.name).read();
-    const err = ctx.send(tool.kind, currentFields());
+    if (embedded) return;
+    const err = ctx.send(tool.kind, currentFields(), tool.user ? tool.title : undefined);
     if (err) {
       error.textContent = err;
       return;
@@ -195,10 +225,15 @@ export function toolView(tool, ctx) {
     preview(false);
   });
 
-  const el = h('section', { class: 'view tool' }, pageHead(tool.title, tool.summary), form);
+  const el = embedded ? h('div', { class: 'embedded-tool' }, form)
+    : h('section', { class: 'view tool' }, pageHead(tool.title, tool.summary), form);
   return {
     el,
     title: tool.title,
+    values: () => {
+      for (const f of tool.fields) values[f.name] = controls.get(f.name).read();
+      return currentFields();
+    },
     shown() { preview(); },
     update(state) {
       note.textContent = tool.note?.(state.status) ?? '';
