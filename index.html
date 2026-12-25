@@ -9,19 +9,48 @@
   <title>Printeren</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='1' width='12' height='14' fill='%23fdfdf8' stroke='%2326262d'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h5' stroke='%2326262d'/%3E%3C/svg%3E">
   <link rel="preload" href="fonts/spleen-12x24.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-next-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <script type="module" src="js/app.js"></script>
 </head>
 <body>
-  <main class="layout">
-    <section class="printer" aria-labelledby="state-title">
+  <div class="app">
+    <header class="topbar">
+      <button type="button" class="menu-button" id="menu-button" aria-controls="sidebar" aria-expanded="false">
+        <span class="menu-icon" aria-hidden="true"></span><span class="visually-hidden">Menu</span>
+      </button>
+      <a class="topbar-state" href="#printer">
+        <span class="led led-small" id="top-led" data-led="off" aria-hidden="true"></span>
+        <span id="top-state">Ikke forbundet</span>
+      </a>
+    </header>
+
+    <nav class="sidebar" id="sidebar" aria-label="Værktøjer og indstillinger">
+      <p class="brand">Termoprinteren</p>
+      <h2 class="nav-head">Værktøjer</h2>
+      <ul class="nav-list" id="nav-tools"></ul>
+      <h2 class="nav-head">Mine værktøjer</h2>
+      <ul class="nav-list" id="nav-mine">
+        <li><a href="#/mine" data-route="mine">Om dine egne værktøjer</a></li>
+      </ul>
+      <ul class="nav-list nav-system">
+        <li><a href="#/plans" data-route="plans">Planer</a></li>
+        <li><a href="#/integrations" data-route="integrations">Integrationer</a></li>
+        <li><a href="#/settings" data-route="settings">Forbindelse</a></li>
+        <li><a href="#/device" data-route="device">Printeren</a></li>
+      </ul>
+    </nav>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <main class="workspace" id="view" tabindex="-1"></main>
+
+    <aside class="printer" id="printer" aria-labelledby="state-title">
       <header class="housing">
         <span class="led" id="led" data-led="off" aria-hidden="true"></span>
         <div class="state">
           <h1 id="state-title">Ikke forbundet</h1>
-          <p id="state-detail">Udfyld forbindelsen under Indstillinger.</p>
+          <p id="state-detail">Udfyld Forbindelse i menuen.</p>
         </div>
-        <button type="button" class="housing-button" id="open-settings">Indstillinger</button>
       </header>
       <div class="slot" aria-hidden="true"></div>
       <div class="paper">
@@ -31,96 +60,7 @@
         <ol class="log" id="log" aria-live="polite" aria-label="Dine print"></ol>
         <p class="log-empty" id="log-empty">Ingen print endnu.</p>
       </div>
-    </section>
-
-    <section class="desk" aria-label="Print noget">
-      <form class="job" id="monster-form">
-        <h2>Monster-navneskilt</h2>
-        <p class="hint">Et tilfældigt monster med navn, alder, livret og superkraft.</p>
-        <label for="monster-name">Navn</label>
-        <input id="monster-name" name="name" autocomplete="off" placeholder="Tomt giver et tilfældigt navn">
-        <button type="submit">Print monster</button>
-      </form>
-
-      <form class="job" id="sudoku-form">
-        <h2>Sudoku</h2>
-        <p class="hint">Dagens opgave, med løsningen på gårsdagens nederst.</p>
-        <fieldset class="levels">
-          <legend>Sværhed</legend>
-          <label><input type="radio" name="level" value="easy"> Let</label>
-          <label><input type="radio" name="level" value="medium" checked> Mellem</label>
-          <label><input type="radio" name="level" value="hard"> Svær</label>
-        </fieldset>
-        <button type="submit">Print sudoku</button>
-      </form>
-
-      <form class="job" id="chess-form">
-        <h2>Skakopgave</h2>
-        <p class="hint">Dagens opgave med løsningen på gårsdagens, eller Lichess' dagens opgave med løsningen på hovedet nederst.</p>
-        <fieldset class="levels">
-          <legend>Opgave</legend>
-          <label><input type="radio" name="source" value="builtin" checked> Indbygget</label>
-          <label><input type="radio" name="source" value="lichess"> Lichess</label>
-        </fieldset>
-        <fieldset class="levels" id="chess-levels">
-          <legend>Sværhed</legend>
-          <label><input type="radio" name="level" value="easy"> Let</label>
-          <label><input type="radio" name="level" value="medium" checked> Mellem</label>
-          <label><input type="radio" name="level" value="hard"> Svær</label>
-        </fieldset>
-        <button type="submit">Print skakopgave</button>
-      </form>
-
-      <form class="job" id="text-form">
-        <h2>Besked</h2>
-        <p class="hint">Den printes, som du skriver den.</p>
-        <label for="message">Tekst</label>
-        <textarea id="message" name="text" rows="4"></textarea>
-        <p class="count" id="text-count" aria-live="polite"></p>
-        <button type="submit">Print besked</button>
-      </form>
-
-      <p class="form-error" id="form-error" role="alert"></p>
-
-      <section class="job firmware" id="firmware" aria-labelledby="firmware-title" hidden>
-        <h2 id="firmware-title">Firmware</h2>
-        <p class="hint" id="firmware-text"></p>
-        <div class="dialog-buttons">
-          <button type="button" id="install-update" hidden>Opdater printeren</button>
-          <button type="button" class="quiet" id="check-update">Søg efter ny version</button>
-        </div>
-      </section>
-
-      <footer class="footnote">
-        <p>Hjemme kan du også bruge printerens egen side på <a href="http://printer.local">printer.local</a>.</p>
-        <p><a href="https://github.com/AndreasVaering/thermal-printer-web">Kildekode</a></p>
-      </footer>
-    </section>
-  </main>
-
-  <dialog id="settings" aria-labelledby="settings-title">
-    <form method="dialog" id="settings-form">
-      <h2 id="settings-title">Forbindelse</h2>
-      <p class="hint">Siden taler med printeren gennem din MQTT-broker. Brug login'et til hjemmesiden
-        (<code>web</code>), ikke printerens.</p>
-      <label for="set-host">Broker-adresse</label>
-      <input id="set-host" name="host" autocomplete="off" spellcheck="false" inputmode="url"
-             placeholder="xxxx.eu-central-1.emqxsl.com" required>
-      <label for="set-user">Brugernavn</label>
-      <input id="set-user" name="user" autocomplete="username" spellcheck="false" required>
-      <label for="set-password">Adgangskode</label>
-      <input id="set-password" name="password" type="password" autocomplete="current-password" required>
-      <label for="set-prefix">Emne-præfiks</label>
-      <input id="set-prefix" name="prefix" autocomplete="off" spellcheck="false" required>
-      <label class="check"><input type="checkbox" name="remember" id="set-remember"> Husk på denne enhed</label>
-      <p class="hint">Uden flueben glemmes adgangskoden, når fanen lukkes.</p>
-      <p class="form-error" id="settings-error" role="alert"></p>
-      <div class="dialog-buttons">
-        <button type="submit" value="connect">Forbind</button>
-        <button type="button" class="quiet" id="forget">Glem</button>
-        <button type="button" class="quiet" id="close-settings">Luk</button>
-      </div>
-    </form>
-  </dialog>
+    </aside>
+  </div>
 </body>
 </html>

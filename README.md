@@ -8,12 +8,16 @@ its own.
 
 ## Use it
 1. Open the site (GitHub Pages address of this repo).
-2. **Indstillinger**: the broker address (from the EMQX deployment's Overview
-   page), user `web` and its password, topic prefix `thermal-printer`.
+2. **Forbindelse** (in the menu): the broker address (from the EMQX deployment's
+   Overview page), user `web` and its password, topic prefix `thermal-printer`.
    Tick *Husk på denne enhed* to stay logged in on that phone or computer.
-3. The light in the header copies the printer's LED: green breath = ready,
-   blue pulse = printing, red blink = paper out / cover open / no answer,
-   grey = offline.
+3. The menu on the left lists the tools (message, morning paper, news, quote,
+   sudoku, crossword, chess, monster name tag, print document) and the pages:
+   **Planer** (when the morning paper prints and what's in it), **Integrationer**,
+   **Forbindelse** and **Printeren** (status, firmware updates).
+4. The printer on the right shows its state and a receipt of what you printed.
+   Its light copies the board's LED: green breath = ready, blue pulse =
+   printing, red blink = paper out / cover open / no answer, grey = offline.
 
 Tip: a bookmark like `…/#host=<broker address>` fills in the address on a new
 device (the password is never put in the address).
@@ -28,8 +32,13 @@ At home you can also use the printer's own page at http://printer.local.
   firmware repo.
 - `js/lib.js` holds the logic (jobs, results, what the page shows) and is
   tested with `npm test` (Node 22, no dependencies).
+- `js/tools.js` describes the standard tools as data (fields and the job they
+  send); `js/views.js` turns that into forms and builds the other pages. User-made
+  tools (`tool/1`) will use the same description.
 - The text on the paper uses the printer's own font, Spleen 12x24 (BSD-2,
   `fonts/SPLEEN-LICENSE`), converted pixel for pixel by `tools/build_font.py`.
+  Interface text: Atkinson Hyperlegible Next (OFL,
+  `fonts/ATKINSON-HYPERLEGIBLE-NEXT-LICENSE`, latin subset from Fontsource).
 
 ## Security
 - The broker login is typed into the page and kept only in that browser
