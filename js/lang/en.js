@@ -402,7 +402,7 @@ export default {
   "Ser efter firmware…": "Looking for firmware…",
   "Brug Chrome eller Edge på en computer (ikke telefon, ikke Safari eller Firefox).": "Use Chrome or Edge on a computer (not a phone, not Safari or Firefox).",
   "Sæt printerens kort i computeren med et USB-kabel, i porten mærket USB.": "Connect the printer's board to the computer with a USB cable, in the port marked USB.",
-  "Tryk på knappen herunder og vælg kortet i listen (ofte \"USB JTAG/serial debug unit\").": "Press the button below and pick the board in the list (often \"USB JTAG/serial debug unit\").",
+  "Tryk på knappen herunder og vælg kortet i listen (det hedder fx \"ESP32-S3\", \"Espressif …\" eller \"USB JTAG/serial debug unit\").": "Press the button below and pick the board in the list (it's called e.g. \"ESP32-S3\", \"Espressif …\" or \"USB JTAG/serial debug unit\").",
   "Vent, til den er færdig (et par minutter). Printeren genstarter og printer en seddel med sine nye adgangskoder.": "Wait until it's done (a few minutes). The printer restarts and prints a slip with its new passwords.",
   "Installer firmware": "Install firmware",
   "Til en ny printer eller én, der ikke starter. Har printeren Wi-Fi, opdaterer den sig selv.": "For a new printer, or one that won't start. A printer on Wi-Fi updates itself.",

@@ -24,7 +24,7 @@ export function installView() {
   const steps = [
     t('Brug Chrome eller Edge på en computer (ikke telefon, ikke Safari eller Firefox).'),
     t('Sæt printerens kort i computeren med et USB-kabel, i porten mærket USB.'),
-    t('Tryk på knappen herunder og vælg kortet i listen (ofte "USB JTAG/serial debug unit").'),
+    t('Tryk på knappen herunder og vælg kortet i listen (det hedder fx "ESP32-S3", "Espressif …" eller "USB JTAG/serial debug unit").'),
     t('Vent, til den er færdig (et par minutter). Printeren genstarter og printer en seddel med sine nye adgangskoder.'),
   ];
   const el = h('section', { class: 'view' },
