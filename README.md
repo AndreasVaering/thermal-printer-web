@@ -90,3 +90,13 @@ npm test                    # logic tests
 python3 -m http.server 8000 # then open http://localhost:8000
 ```
 Publishing: merge to `main`; `.github/workflows/pages.yml` deploys it.
+
+## License
+
+The website's code is [MIT](LICENSE); `docs/` (copies of the firmware's format
+docs) is [CC BY 4.0](docs/LICENSE). Parts by others keep their licenses:
+MQTT.js (MIT, `vendor/MQTT-LICENSE.md`), Spleen font (BSD-2,
+`fonts/SPLEEN-LICENSE`), Atkinson Hyperlegible Next (OFL,
+`fonts/ATKINSON-HYPERLEGIBLE-NEXT-LICENSE`). `vendor/printer-preview.wasm` is
+built from the firmware repository (MIT, with its third-party parts). Copyright
+2026 Andreas Vaering and contributors.
