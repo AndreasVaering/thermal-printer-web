@@ -32,6 +32,13 @@ At home you can also use the printer's own page at http://printer.local.
   firmware repo.
 - `js/lib.js` holds the logic (jobs, results, what the page shows) and is
   tested with `npm test` (Node 22, no dependencies).
+- The preview on the printer's paper is the firmware's own drawing code:
+  `lib/Preview` in the firmware repo, compiled to `vendor/printer-preview.wasm`
+  by its `tools/wasm/build.sh` (its CI uploads the file as the
+  `printer-preview-wasm` artifact). When printed content changes there, copy the
+  new file here. `js/preview.js` loads it; it only draws into its own memory.
+  News headlines and Lichess's puzzle show placeholders: the printer fetches
+  those when it prints.
 - `js/tools.js` describes the standard tools as data (fields and the job they
   send); `js/views.js` turns that into forms and builds the other pages. User-made
   tools (`tool/1`) will use the same description.

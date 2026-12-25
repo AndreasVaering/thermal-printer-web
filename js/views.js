@@ -4,6 +4,7 @@
 // touching what the user has typed.
 
 import {
+  randomSeed,
   NEWS_NAMES,
   NEWS_SOURCES,
   describeMorningParts,
@@ -112,6 +113,8 @@ function textField(field, value, onChange) {
 
 export function toolView(tool, ctx) {
   const values = initialValues(tool, ctx.status());
+  let seed = randomSeed();  // tools with a "seed": the preview's random choices are the printed ones
+  let lastStatus = null;
   const touched = new Set();  // fields the user changed: status won't overwrite them
   const controls = new Map();  // name -> { el, read(), write(v) }
   const error = errorLine();
@@ -127,11 +130,21 @@ export function toolView(tool, ctx) {
     }
   };
 
+  const currentFields = () => {
+    const fields = {};
+    for (const f of tool.fields) if (!fieldDisabled(f, values)) fields[f.name] = values[f.name];
+    if (tool.seed) fields.seed = seed;
+    return fields;
+  };
+  // show: bring the preview forward (a change by the user), or only keep it current.
+  const preview = (show = true) => ctx.preview?.(tool.kind, currentFields(), show);
+
   for (const field of tool.fields) {
     const changed = (name) => () => {
       touched.add(name);
       values[name] = controls.get(name).read();
       sync();
+      preview();
     };
     if (field.type === 'choice' || field.type === 'multi') {
       const type = field.type === 'choice' ? 'radio' : 'checkbox';
@@ -156,15 +169,17 @@ export function toolView(tool, ctx) {
     }
   }
   sync();
-  form.append(note, error, h('div', { class: 'actions' }, button));
+  const reroll = tool.seed ? h('button', { type: 'button', class: 'quiet', text: tool.seed.button, onclick: () => {
+    seed = randomSeed();
+    preview();
+  } }) : null;
+  form.append(note, error, h('div', { class: 'actions' }, button, reroll));
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     error.textContent = '';
     for (const f of tool.fields) values[f.name] = controls.get(f.name).read();
-    const fields = {};
-    for (const f of tool.fields) if (!fieldDisabled(f, values)) fields[f.name] = values[f.name];
-    const err = ctx.send(tool.kind, fields);
+    const err = ctx.send(tool.kind, currentFields());
     if (err) {
       error.textContent = err;
       return;
@@ -175,12 +190,16 @@ export function toolView(tool, ctx) {
       controls.get(f.name).write('');
       touched.delete(f.name);
     }
+    if (tool.seed) seed = randomSeed();  // the next one is a new monster
+    ctx.printed?.();  // show the receipt; the next change shows the preview again
+    preview(false);
   });
 
   const el = h('section', { class: 'view tool' }, pageHead(tool.title, tool.summary), form);
   return {
     el,
     title: tool.title,
+    shown() { preview(); },
     update(state) {
       note.textContent = tool.note?.(state.status) ?? '';
       note.hidden = !note.textContent;
@@ -191,6 +210,10 @@ export function toolView(tool, ctx) {
           values[f.name] = v;
           controls.get(f.name).write(v);
         }
+      }
+      if (state.status !== lastStatus) {  // the printer's settings can change the preview
+        lastStatus = state.status;
+        preview(false);
       }
     },
   };

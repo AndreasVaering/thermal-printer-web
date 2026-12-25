@@ -11,7 +11,9 @@ import {
   buildJob,
   connectionError,
   describeJob,
+  localDay,
   makeId,
+  minuteOfDay,
   parseJson,
   printerView,
   readResult,
@@ -20,6 +22,7 @@ import {
   updateEndFromStatus,
   validHost,
 } from './lib.js';
+import { drawRows, loadPreview, renderJob } from './preview.js';
 import { STANDARD_TOOLS, findTool } from './tools.js';
 import {
   deviceView, h, integrationsView, mineView, plansView, settingsView, toolView,
@@ -318,10 +321,78 @@ function send(kind, fields = {}) {
   return '';
 }
 
+// ---- The paper: preview of the tool's job, or the receipt -------------------------
+
+let paperMode = 'receipt';   // 'preview' on tool pages until something is printed
+let previewJob = null;       // { kind, fields } from the tool on screen
+let previewKey = '';
+let previewOk = true;        // false once the module failed to load
+
+function setPaper(mode) {
+  const canPreview = previewOk && previewJob !== null;
+  paperMode = mode === 'preview' && canPreview ? 'preview' : 'receipt';
+  $('paper-tabs').hidden = !canPreview;
+  $('preview').hidden = paperMode !== 'preview';
+  $('receipt').hidden = paperMode !== 'receipt';
+  $('tab-preview').setAttribute('aria-selected', String(paperMode === 'preview'));
+  $('tab-receipt').setAttribute('aria-selected', String(paperMode === 'receipt'));
+}
+
+async function drawPreview() {
+  const wanted = previewJob;
+  if (!wanted) return;
+  const e = await loadPreview();
+  if (!e) {
+    previewOk = false;
+    setPaper('receipt');
+    return;
+  }
+  if (wanted !== previewJob) return;  // the page changed while loading
+  const canvas = $('preview-canvas');
+  const note = $('preview-note');
+  let job;
+  try {
+    job = buildJob(wanted.kind, wanted.fields, 'preview');
+  } catch (err) {
+    previewKey = '';
+    canvas.hidden = true;
+    note.textContent = err.message;
+    return;
+  }
+  const opts = { newsSources: status?.news_sources ?? '', morningParts: status?.morning_parts ?? '' };
+  const now = new Date();
+  const key = JSON.stringify([job, opts, localDay(now), minuteOfDay(now)]);
+  if (key === previewKey) return;
+  previewKey = key;
+  const r = renderJob(e, job, { ...opts, date: now });
+  if (r.refused) {
+    canvas.hidden = true;
+    note.textContent = `Printeren ville sige nej: ${r.refused}`;
+    return;
+  }
+  if (r.nothing) {
+    canvas.hidden = true;
+    note.textContent = 'Det her printer ikke noget.';
+    return;
+  }
+  drawRows(canvas, r);
+  canvas.hidden = false;
+  note.textContent = '';
+}
+
+$('tab-preview').addEventListener('click', () => setPaper('preview'));
+$('tab-receipt').addEventListener('click', () => setPaper('receipt'));
+
 // ---- Pages -------------------------------------------------------------------------
 
 const ctx = {
   send,
+  preview(kind, fields, show = true) {
+    previewJob = { kind, fields };
+    if (show && paperMode !== 'preview') setPaper('preview');
+    drawPreview();
+  },
+  printed() { setPaper('receipt'); },
   status: () => status,
   settings: () => settings,
   forget() {
@@ -370,9 +441,13 @@ function go(route) {
 function show(route) {
   const tool = findTool(route);
   if (!tool && !PAGES[route]) route = 'text';
+  previewJob = null;
+  previewKey = '';
   view = tool ? toolView(tool, ctx) : PAGES[route]();
   const main = $('view');
   main.replaceChildren(view.el);
+  setPaper(tool ? 'preview' : 'receipt');
+  view.shown?.();
   for (const a of document.querySelectorAll('.sidebar a[data-route]')) {
     if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
