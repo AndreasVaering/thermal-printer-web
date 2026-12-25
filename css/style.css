@@ -123,8 +123,6 @@ a { color: inherit; text-underline-offset: 0.2em; }
   box-shadow: 0 1px 0 rgb(0 0 0 / 0.08);
 }
 
-#nav-mine a { color: var(--quiet); }
-#nav-mine a[aria-current="page"] { color: var(--ink); }
 
 .nav-system {
   margin-top: 2rem;
@@ -173,7 +171,7 @@ a { color: inherit; text-underline-offset: 0.2em; }
 .tool-form { display: grid; gap: 1.5rem; }
 
 .field { display: grid; gap: 0.4rem; }
-.tool-form > .choice { justify-self: start; }
+.tool-form > .choice, .field > label.choice { justify-self: start; }
 
 label, legend { font-weight: 700; font-size: 1rem; }
 
@@ -190,6 +188,7 @@ input:not([type]), input[type="password"], input[type="time"], textarea {
 }
 
 input[type="time"] { width: auto; padding: 0.45rem 0.6rem; }
+.field > input[type="time"], .field > input.number { justify-self: start; }
 input:disabled { opacity: 0.5; }
 
 /* What you write is shown in the printer's font: it prints like that. */
@@ -256,6 +255,59 @@ button.quiet { background: transparent; color: var(--ink); border-color: #9ca2a8
 button.quiet:hover:not(:disabled) { background: rgb(255 255 255 / 0.5); }
 button.quiet:disabled { background: transparent; color: #8a9097; }
 button[hidden] { display: none; }
+
+/* Links that act as buttons (Rediger, Planlæg, Nyt værktøj). */
+.button-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.8rem 1.3rem;
+  border: 1px solid #9ca2a8;
+  border-radius: 6px;
+  color: var(--ink);
+  font: 700 1rem/1 var(--sans);
+  text-decoration: none;
+}
+.button-link:hover { background: rgb(255 255 255 / 0.5); }
+.button-link.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.button-link.primary:hover { background: #000; }
+
+.admin { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
+.sub-title { margin: 2rem 0 0.75rem; font-size: 1.125rem; }
+.quiet-text { color: var(--quiet); }
+.note.bad { color: var(--error); font-weight: 700; }
+code { font: 0.9em ui-monospace, "SF Mono", Menlo, Consolas, monospace; background: rgb(255 255 255 / 0.55); padding: 0.05em 0.3em; border-radius: 3px; }
+input.number { width: 8rem; }
+select {
+  width: 100%;
+  max-width: 24rem;
+  padding: 0.65rem 0.7rem;
+  border: 1px solid #9ca2a8;
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1.0625rem/1.4 var(--sans);
+}
+.embedded-tool .tool-form { gap: 1.25rem; }
+
+/* Schedules and user tools as a list of rows. */
+.schedule-list { list-style: none; margin: 0 0 1rem; padding: 0; border-top: 1px solid var(--rule); }
+.schedule-list li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+.schedule-list li.paused .schedule-text { opacity: 0.55; }
+.schedule-list .empty-line { color: var(--quiet); }
+.schedule-text { display: grid; gap: 0.15rem; min-width: 0; }
+.schedule-list .actions button, .schedule-list .actions .button-link { padding: 0.55rem 0.9rem; font-size: 0.9375rem; }
+
+.nav-list a.nav-new { color: var(--quiet); }
+.nav-list a.nav-new::before { content: "+ "; }
+.nav-list a.nav-new[aria-current="page"] { color: var(--ink); }
 
 /* Key/value lists on the desk (printer details, Telegram commands). */
 .facts { margin: 0 0 1.25rem; display: grid; gap: 0; }

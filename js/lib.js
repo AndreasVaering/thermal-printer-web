@@ -13,6 +13,30 @@ export const NEWS_SOURCES = ['dr', 'politiken', 'berlingske', 'bbc'];
 export const MORNING_PUZZLES = ['sudoku', 'crossword', 'chess'];
 // Settings the printer lets the website change (lib/Jobs/Morning in the firmware).
 export const REMOTE_SETTINGS = ['morning-time', 'morning-parts', 'news-sources'];
+export const TOOL_ID = /^[a-z0-9][a-z0-9-]{0,23}$/;
+export const SCHEDULE_ID = /^[a-z0-9][a-z0-9-]{0,14}$/;
+export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+export const DAY_NAMES = { mon: 'man', tue: 'tir', wed: 'ons', thu: 'tor', fri: 'fre', sat: 'lør', sun: 'søn' };
+
+// An id from a title: "Indkøbsseddel til Irma" -> "indkobsseddel-til-irma".
+export function slugify(title, max = 24) {
+  const s = String(title ?? '').toLowerCase()
+    .replace(/æ/g, 'ae').replace(/ø/g, 'oe').replace(/å/g, 'aa')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  return s.slice(0, max).replace(/-+$/, '') || 'vaerktoej';
+}
+
+// "hver dag", "hverdage", "weekend", "man, ons og fre"
+export function describeDays(days) {
+  const list = days === 'daily' || days === undefined ? DAYS : days === 'weekdays' ? DAYS.slice(0, 5)
+    : days === 'weekend' ? DAYS.slice(5) : DAYS.filter((d) => days.includes(d));
+  if (list.length === 7) return 'hver dag';
+  if (list.join() === DAYS.slice(0, 5).join()) return 'hverdage';
+  if (list.join() === DAYS.slice(5).join()) return 'weekend';
+  const words = list.map((d) => DAY_NAMES[d]);
+  return words.length > 1 ? `${words.slice(0, -1).join(', ')} og ${words.at(-1)}` : words[0] ?? '';
+}
 
 const encoder = new TextEncoder();
 
@@ -23,6 +47,18 @@ export function utf8Length(s) {
 export function makeId() {
   const bytes = crypto.getRandomValues(new Uint8Array(6));
   return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 10);
+}
+
+// A tool definition from the editor's text. Throws with a Danish message.
+export function parseToolText(text) {
+  let tool;
+  try {
+    tool = JSON.parse(text);
+  } catch (err) {
+    throw new Error(`Værktøjet er ikke gyldig JSON: ${err.message}`);
+  }
+  if (!tool || typeof tool !== 'object' || Array.isArray(tool)) throw new Error('Et værktøj er et JSON-objekt.');
+  return tool;
 }
 
 // The printer's day number (days since 1970-01-01 in local time) and minute
@@ -112,6 +148,35 @@ export function buildJob(kind, fields = {}, id = makeId()) {
     if (utf8Length(JSON.stringify(doc)) > MAX_DOC_BYTES) throw new Error('Dokumentet er for stort (højst 64 KB).');
     return { id, kind, doc };
   }
+  if (kind === 'tool') {
+    if (!TOOL_ID.test(fields.tool ?? '')) throw new Error('Ukendt værktøj.');
+    const values = fields.values ?? {};
+    return Object.keys(values).length ? { id, kind, tool: fields.tool, values } : { id, kind, tool: fields.tool };
+  }
+  if (kind === 'tool-save') {
+    const tool = typeof fields.tool === 'string' ? parseToolText(fields.tool) : fields.tool;
+    if (!tool || tool.tool !== 1 || !TOOL_ID.test(tool.id ?? '')) throw new Error('Værktøjet mangler "tool": 1 og et gyldigt "id".');
+    if (utf8Length(JSON.stringify(tool)) > 16384) throw new Error('Værktøjet er for stort (højst 16 KB).');
+    return { id, kind, tool };
+  }
+  if (kind === 'tool-delete') {
+    if (!TOOL_ID.test(fields.tool ?? '')) throw new Error('Ukendt værktøj.');
+    return { id, kind, tool: fields.tool };
+  }
+  if (kind === 'schedule-save') {
+    const sch = fields.schedule;
+    if (!sch || sch.schedule !== 1 || !SCHEDULE_ID.test(sch.id ?? '')) throw new Error('Planen mangler et gyldigt id.');
+    if (!validMorningTime(sch.time) || sch.time === 'off') throw new Error('Skriv tiden som TT:MM, fx 07:00.');
+    if (Array.isArray(sch.days) && (sch.days.length === 0 || sch.days.some((d) => !DAYS.includes(d)))) {
+      throw new Error('Vælg mindst én dag.');
+    }
+    if (!sch.job || typeof sch.job.kind !== 'string') throw new Error('Planen mangler hvad der skal printes.');
+    return { id, kind, schedule: sch };
+  }
+  if (kind === 'schedule-delete') {
+    if (!SCHEDULE_ID.test(fields.schedule ?? '')) throw new Error('Ukendt plan.');
+    return { id, kind, schedule: fields.schedule };
+  }
   if (kind === 'update') return { id, kind, action: fields.action === 'install' ? 'install' : 'check' };
   if (kind === 'status') return { kind };
   throw new Error(`Ukendt opgave: ${kind}`);
@@ -194,6 +259,11 @@ export function describeJob(job) {
     const title = job.doc?.blocks?.find((b) => b?.t === 'title')?.text;
     return title ? `Dokument: ${title.length > 16 ? `${title.slice(0, 15)}…` : title}` : 'Dokument';
   }
+  if (job.kind === 'tool') return job.title ?? `Værktøj: ${job.tool}`;
+  if (job.kind === 'tool-save') return `Gem værktøj: ${job.tool?.title ?? job.tool?.id ?? ''}`;
+  if (job.kind === 'tool-delete') return `Slet værktøj: ${job.tool}`;
+  if (job.kind === 'schedule-save') return `Gem plan: ${job.schedule?.title || job.schedule?.id}`;
+  if (job.kind === 'schedule-delete') return `Slet plan: ${job.schedule}`;
   if (job.kind === 'update') return job.action === 'install' ? 'Opdater firmware' : 'Søg efter firmware';
   if (job.kind === 'text') {
     const first = job.text.split('\n')[0];
@@ -220,7 +290,9 @@ export function readResult(result) {
   if (result.problem === 'queued') return { final: false, ok: true, text: 'I kø' };
   if (result.ok && result.problem === 'printed') return { final: true, ok: true, text: 'Printet' };
   if (result.ok && result.problem === 'saved') return { final: true, ok: true, text: 'Gemt' };
-  const text = result.message || result.detail || 'Kunne ikke printe.';
+  // A refused tool, schedule or document says why in "detail" (English, from the printer's check).
+  const text = result.problem === 'rejected' && result.message && result.detail
+    ? `${result.message} (${result.detail})` : result.message || result.detail || 'Kunne ikke printe.';
   return { final: true, ok: false, text };
 }
 

@@ -39,3 +39,17 @@ test('the preview says when the printer would refuse, and is stable', async () =
   assert.deepEqual(a.rows, b.rows);
   assert.notDeepEqual(a.rows, c.rows);
 });
+
+test('user-made tools preview and check like on the printer', async () => {
+  const { renderTool, checkTool } = await import('../js/preview.js');
+  const e = await instantiatePreview(wasm);
+  const tool = JSON.stringify({ tool: 1, id: 'indkob', title: 'Indkøb',
+    fields: [{ name: 'items', type: 'list', label: 'Varer', default: ['Mælk'] }, { name: 'sudoku', type: 'toggle', label: 'S' }],
+    job: { kind: 'doc', doc: { v: 1, blocks: [{ t: 'check', items: '{{items}}' }, { t: 'sudoku', if: 'sudoku' }] } } });
+  assert.equal(checkTool(e, tool), '');
+  assert.match(checkTool(e, '{"tool":1,"id":"x","title":"X","job":{"kind":"sudoku","level":"{{nope}}"}}'), /no field "nope"/);
+  const short = renderTool(e, tool, '');
+  const long = renderTool(e, tool, '{"items":["A","B","C"],"sudoku":true}');
+  assert.ok(short.height > 0 && long.height > short.height + 400, `${short.height} ${long.height}`);
+  assert.match(renderTool(e, tool, '{"items":5}').refused, /list of text/);
+});
