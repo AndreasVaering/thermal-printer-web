@@ -309,6 +309,53 @@ select {
 .nav-list a.nav-new::before { content: "+ "; }
 .nav-list a.nav-new[aria-current="page"] { color: var(--ink); }
 
+/* The chat: your messages as slips of paper, Claude's as plain text. */
+.chat { max-width: 44rem; }
+.chat-log { display: grid; gap: 1rem; margin-bottom: 1.5rem; }
+.msg { line-height: 1.55; }
+.msg p, .msg ul { margin: 0 0 0.6rem; }
+.msg p:last-child, .msg ul:last-child { margin-bottom: 0; }
+.msg-user {
+  justify-self: end;
+  max-width: 85%;
+  padding: 0.7rem 1rem;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px 8px 2px 8px;
+}
+.msg-claude { max-width: 95%; }
+.msg-note { margin: 0; color: var(--quiet); font-size: 0.9375rem; }
+.thinking { animation: breathe 2.4s ease-in-out infinite; }
+.tool-card {
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--ink);
+  border-radius: 8px;
+  background: rgb(255 255 255 / 0.4);
+  display: grid;
+  gap: 0.5rem;
+}
+.tool-card p { margin: 0; }
+.tool-card-title { font-size: 1.125rem; }
+.chat-empty p { margin: 0 0 0.75rem; color: var(--quiet); }
+.chat-empty ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.suggestion {
+  background: transparent;
+  color: var(--ink);
+  border: 1px dashed #9ca2a8;
+  font-weight: 400;
+  text-align: left;
+}
+.suggestion:hover:not(:disabled) { background: rgb(255 255 255 / 0.5); }
+.chat-form { display: grid; gap: 0.75rem; }
+.chat-input { font: 1.0625rem/1.45 var(--sans); }
+.chat-settings { margin-top: 2rem; border-top: 1px solid var(--rule); padding-top: 1rem; }
+.chat-settings summary { cursor: pointer; color: var(--quiet); }
+.chat-settings .chat-setup { margin-top: 1rem; }
+.nav-list a.nav-claude { color: var(--quiet); }
+.nav-list a.nav-claude::before { content: "\2726  "; }
+.nav-list a.nav-claude[aria-current="page"] { color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .thinking { animation: none; } }
+
 /* Key/value lists on the desk (printer details, Telegram commands). */
 .facts { margin: 0 0 1.25rem; display: grid; gap: 0; }
 .facts div {

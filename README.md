@@ -20,7 +20,15 @@ its own.
    [docs/tool.md](docs/tool.md)). Tools are kept on the printer, so everyone
    using it sees them and schedules can print them. **Planer** schedules any
    tool, yours too ([docs/schedule.md](docs/schedule.md)).
-5. The printer on the right shows its state and a receipt of what you printed.
+5. **Lav med Claude** (optional): describe a tool in your own words and
+   Claude builds it. You need your own Anthropic API key
+   ([console.anthropic.com](https://console.anthropic.com/settings/keys)); it
+   is kept in this browser (this tab only, unless you tick *Husk*) and sent
+   only to Anthropic's API, with what you write and the format docs. Claude's
+   proposals are checked with the printer's own code before you see them; you
+   look at the preview and decide whether to save. "Ret med Claude" on a tool
+   changes an existing one.
+6. The printer on the right shows its state and a receipt of what you printed.
    Its light copies the board's LED: green breath = ready, blue pulse =
    printing, red blink = paper out / cover open / no answer, grey = offline.
 
@@ -44,6 +52,14 @@ At home you can also use the printer's own page at http://printer.local.
   new file here. `js/preview.js` loads it; it only draws into its own memory.
   News headlines and Lichess's puzzle show placeholders: the printer fetches
   those when it prints.
+- `js/chat.js`: the chat. Calls `https://api.anthropic.com/v1/messages` from
+  the browser (header `anthropic-dangerous-direct-browser-access`) with the
+  user's key, the format docs from `docs/` as a cached system prompt, and one
+  function, `propose_tool`. A refused proposal goes back to Claude with the
+  printer's reason, automatically. Note: on GitHub Pages every repo of an
+  account shares one origin (`<user>.github.io`), so a remembered key is
+  readable by your other Pages sites; host the site on its own domain if that
+  matters to you.
 - `js/mine.js`: your own tools (page, editor) and schedules. The printer keeps
   them and publishes them retained on `<prefix>/tools` and `<prefix>/schedules`;
   the editor checks a tool with the printer's own code (`tp_check_tool`) before
