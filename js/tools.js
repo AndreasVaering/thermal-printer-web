@@ -21,7 +21,7 @@ export const EXAMPLE_DOC = `{
   "v": 1,
   "blocks": [
     { "t": "title", "text": "Indkøb" },
-    { "t": "text", "text": "{weekday} {date}" },
+    { "t": "text", "text": "{date} kl. {time}" },
     { "t": "check", "items": ["Mælk", "Rugbrød", "Æbler"] },
     { "t": "rule" },
     { "t": "qr", "data": "https://dr.dk", "caption": "DR" }
@@ -132,8 +132,9 @@ export const STANDARD_TOOLS = [
     id: 'monster',
     kind: 'monster',
     title: 'Monster-navneskilt',
-    summary: 'Et tilfældigt monster med navn, alder, livret og superkraft.',
+    summary: 'Et tilfældigt monster med navn, alder, livret og superkraft. Det, du ser, er det, der printes.',
     button: 'Print monster',
+    seed: { button: 'Et andet monster' },
     fields: [
       {
         name: 'name', type: 'text', label: 'Navn', placeholder: 'Tomt giver et tilfældigt navn',

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'self'; connect-src wss:; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self'; worker-src blob:; base-uri 'none'; form-action 'none'">
+        content="default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; style-src 'self'; font-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <title>Printeren</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='2' y='1' width='12' height='14' fill='%23fdfdf8' stroke='%2326262d'/%3E%3Cpath d='M4 5h8M4 8h8M4 11h5' stroke='%2326262d'/%3E%3C/svg%3E">
@@ -45,6 +45,10 @@
     <main class="workspace" id="view" tabindex="-1"></main>
 
     <aside class="printer" id="printer" aria-labelledby="state-title">
+      <div class="paper-tabs" id="paper-tabs" role="tablist" aria-label="Papiret" hidden>
+        <button type="button" role="tab" id="tab-preview" aria-controls="preview" aria-selected="true">Forhåndsvisning</button>
+        <button type="button" role="tab" id="tab-receipt" aria-controls="receipt" aria-selected="false">Kvittering</button>
+      </div>
       <header class="housing">
         <span class="led" id="led" data-led="off" aria-hidden="true"></span>
         <div class="state">
@@ -53,7 +57,11 @@
         </div>
       </header>
       <div class="slot" aria-hidden="true"></div>
-      <div class="paper">
+      <div class="paper preview-paper" id="preview" role="tabpanel" aria-labelledby="tab-preview" hidden>
+        <canvas id="preview-canvas" width="384" height="1" role="img" aria-label="Sådan bliver printet"></canvas>
+        <p class="preview-note" id="preview-note"></p>
+      </div>
+      <div class="paper" id="receipt" role="tabpanel" aria-labelledby="tab-receipt">
         <p class="receipt-name">Termoprinteren</p>
         <dl class="receipt-lines" id="status-lines"></dl>
         <p class="receipt-rule" aria-hidden="true"></p>

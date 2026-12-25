@@ -25,13 +25,32 @@ export function makeId() {
   return Array.from(bytes, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 10);
 }
 
+// The printer's day number (days since 1970-01-01 in local time) and minute
+// of the day, as its clock gives them to the content code.
+export function localDay(date = new Date()) {
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000);
+}
+
+export function minuteOfDay(date = new Date()) {
+  return date.getHours() * 60 + date.getMinutes();
+}
+
+export function randomSeed() {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0];
+}
+
 // A job message for <prefix>/job. Throws an Error with a Danish message the
 // page can show when the input can't be printed.
 export function buildJob(kind, fields = {}, id = makeId()) {
   if (kind === 'monster') {
     const name = (fields.name ?? '').trim();
     if (utf8Length(name) > MAX_NAME_BYTES) throw new Error('Navnet er for langt (højst 24 tegn).');
-    return name ? { id, kind, name } : { id, kind };
+    const job = name ? { id, kind, name } : { id, kind };
+    // Which monster: the one in the preview prints (firmware 0.8+; older ones pick their own).
+    if (Number.isInteger(fields.seed) && fields.seed >= 0 && fields.seed <= 0xffffffff) job.seed = fields.seed;
+    return job;
   }
   if (kind === 'sudoku') {
     const level = fields.level ?? 'medium';
