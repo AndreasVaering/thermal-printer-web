@@ -79,3 +79,17 @@ test('tool and schedule jobs are checked before they go out', async () => {
   assert.throws(() => buildJob('schedule-save', { schedule: { ...s, id: 'a-very-long-plan-id' } }), /gyldigt id/);
   assert.deepEqual(buildJob('schedule-delete', { schedule: 'fre' }, 'd'), { id: 'd', kind: 'schedule-delete', schedule: 'fre' });
 });
+
+test('the install button\'s manifest', async () => {
+  const { installManifest } = await import('../js/install.js');
+  const m = installManifest('v0.11.0');
+  assert.equal(m.version, 'v0.11.0');
+  assert.equal(m.builds.length, 1);
+  assert.equal(m.builds[0].chipFamily, 'ESP32-S3');
+  assert.deepEqual(m.builds[0].parts, [{ path: 'firmware.factory.bin', offset: 0 }]);
+  assert.equal(m.new_install_prompt_erase, true);
+  const { execFileSync } = await import('node:child_process');
+  const out = JSON.parse(execFileSync('node', ['scripts/install-manifest.mjs', 'v0.11.0'], { encoding: 'utf8' }));
+  assert.deepEqual(out, m);
+  assert.throws(() => execFileSync('node', ['scripts/install-manifest.mjs', 'latest'], { stdio: 'pipe' }));
+});

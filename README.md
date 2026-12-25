@@ -84,6 +84,17 @@ At home you can also use the printer's own page at http://printer.local.
 - The page has a strict Content Security Policy: it loads nothing from other
   sites and only connects to `wss:` addresses.
 
+## Installing firmware from the browser
+
+*Installer firmware* in the menu puts the firmware on a printer over USB
+(ESP Web Tools over Web Serial; Chrome or Edge on a computer). The site's deploy
+(`.github/workflows/pages.yml`) copies `firmware.factory.bin` from the stable
+release (the newest non-pre-release, made by the firmware repo's `promote.yml`)
+into `firmware/` and writes `firmware/manifest.json`
+(`scripts/install-manifest.mjs`); promoting a release redeploys the site.
+GitHub's release downloads can't be fetched by a web page, so the image has to
+be part of the site. Installing erases the printer's settings.
+
 ## Languages
 
 The page is in Danish and English: it starts in your browser's language
@@ -107,7 +118,8 @@ Publishing: merge to `main`; `.github/workflows/pages.yml` deploys it.
 
 The website's code is [MIT](LICENSE); `docs/` (copies of the firmware's format
 docs) is [CC BY 4.0](docs/LICENSE). Parts by others keep their licenses:
-MQTT.js (MIT, `vendor/MQTT-LICENSE.md`), Spleen font (BSD-2,
+MQTT.js (MIT, `vendor/MQTT-LICENSE.md`), ESP Web Tools (Apache-2.0,
+`vendor/esp-web-tools/LICENSE`), Spleen font (BSD-2,
 `fonts/SPLEEN-LICENSE`), Atkinson Hyperlegible Next (OFL,
 `fonts/ATKINSON-HYPERLEGIBLE-NEXT-LICENSE`). `vendor/printer-preview.wasm` is
 built from the firmware repository (MIT, with its third-party parts). Copyright

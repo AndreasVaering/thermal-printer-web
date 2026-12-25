@@ -5,6 +5,8 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  release:
+    types: [released]  # promote.yml in the firmware repo made a release stable: new install image
 permissions:
   contents: read
   pages: write
@@ -28,6 +30,20 @@ jobs:
         run: |
           mkdir _site
           cp -r index.html css js fonts vendor _site/
+      - name: Add the stable firmware for the install button
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p _site/firmware
+          # The latest (non-pre-release) release is the stable firmware.
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)
+          if [[ "$tag" == firmware-v* ]] &&
+             gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern firmware.factory.bin --dir _site/firmware; then
+            node scripts/install-manifest.mjs "${tag#firmware-}" > _site/firmware/manifest.json
+            echo "Install image: $tag"
+          else
+            echo "No firmware.factory.bin in the stable release ($tag) yet: the install page says so."
+          fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
