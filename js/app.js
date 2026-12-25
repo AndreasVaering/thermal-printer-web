@@ -23,12 +23,15 @@ import {
   validHost,
 } from './lib.js';
 import { chatView } from './chat.js';
+import { LANGUAGES, language, locale, onLanguageChange, setLanguage, startLanguage, t } from './i18n.js';
 import { editorView, mineView, schedulesSection, userToolView } from './mine.js';
 import { checkTool, drawRows, loadPreview, renderJob, renderTool } from './preview.js';
 import { STANDARD_TOOLS, findTool } from './tools.js';
 import {
   deviceView, h, integrationsView, plansView, settingsView, toolView,
 } from './views.js';
+
+startLanguage();  // before anything is drawn
 
 const STORE_KEY = 'thermal-printer-web.settings';
 const NO_ANSWER_MS = 10000;          // no "queued" by then: the printer didn't get it
@@ -117,7 +120,7 @@ function render() {
   $('state-title').textContent = v.title;
   $('top-state').textContent = v.title;
   $('state-detail').textContent = v.detail;
-  document.title = view ? `${view.title} · Printeren: ${v.title}` : `Printeren: ${v.title}`;
+  document.title = view ? t('{page} · Printeren: {state}', { page: view.title, state: v.title }) : t('Printeren: {state}', { state: v.title });
 
   $('status-lines').replaceChildren(...statusLines(status).map(([label, value]) =>
     h('div', {}, h('dt', { text: label }), h('dd', { text: value }))));
@@ -128,14 +131,14 @@ function render() {
 }
 
 function timeNow() {
-  return new Date().toLocaleTimeString('da-DK', { hour: '2-digit', minute: '2-digit' });
+  return new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 function addLogEntry(job, label = describeJob(job)) {
   const li = h('li', { class: 'new' },
     h('span', { class: 'when', text: timeNow() }),
     h('span', { class: 'what', text: label }),
-    h('span', { class: 'result', text: 'Sendt…' }));
+    h('span', { class: 'result', text: t('Sendt…') }));
   li.dataset.state = 'sent';
   const log = $('log');
   log.prepend(li);  // newest nearest the slot, like paper coming out
@@ -184,31 +187,31 @@ function connectBroker() {
   client.on('connect', () => {
     connection = 'connected';
     connectionMessage = '';
-    const t = topics();
-    client.subscribe([t.status, t.result, t.tools, t.schedules], { qos: 1 }, (err, granted) => {
+    const tp = topics();
+    client.subscribe([tp.status, tp.result, tp.tools, tp.schedules], { qos: 1 }, (err, granted) => {
       // status and result are needed; tools and schedules came later (firmware
       // 0.9), and a broker set up before then may not allow them yet.
       const refused = new Set((granted || []).filter((g) => g.qos > 2).map((g) => g.topic));
-      if (err || refused.has(t.status) || refused.has(t.result)) {
+      if (err || refused.has(tp.status) || refused.has(tp.result)) {
         connection = 'error';
-        connectionMessage = 'Login\'et må ikke læse printerens emner. Tjek reglerne i broker-konsollen.';
+        connectionMessage = t('Login\'et må ikke læse printerens emner. Tjek reglerne i broker-konsollen.');
       }
-      missingTopics = [t.tools, t.schedules].filter((x) => refused.has(x));
+      missingTopics = [tp.tools, tp.schedules].filter((topic) => refused.has(topic));
       render();
     });
     render();
   });
 
   client.on('message', (topic, payload) => {
-    const t = topics();
+    const tp = topics();
     const msg = parseJson(payload);
     if (!msg) return;
-    if (topic === t.status) {
+    if (topic === tp.status) {
       status = msg;
       followUpdates();
-    } else if (topic === t.result) {
+    } else if (topic === tp.result) {
       onResult(msg);
-    } else if (topic === t.tools) {
+    } else if (topic === tp.tools) {
       userTools = Array.isArray(msg.tools) ? msg.tools.filter((x) => x && typeof x.id === 'string') : [];
       renderNav();
       const wanted = routeFromHash();
@@ -222,7 +225,7 @@ function connectBroker() {
       } else {
         refreshUserToolPage();
       }
-    } else if (topic === t.schedules) {
+    } else if (topic === tp.schedules) {
       schedules = Array.isArray(msg.schedules) ? msg.schedules.filter((x) => x && typeof x.id === 'string') : [];
     }
     render();
@@ -273,7 +276,7 @@ function armQuiet(entry) {
   clearTimeout(entry.quiet);
   entry.quiet = setTimeout(() => {
     if (entry.final) return;
-    updateEntry(entry, 'queued', 'Intet nyt i 2 min. Se printerens status, eller prøv igen.');
+    updateEntry(entry, 'queued', t('Intet nyt i 2 min. Se printerens status, eller prøv igen.'));
     render();
   }, QUIET_UPDATE_MS);
 }
@@ -283,7 +286,7 @@ function onResult(result) {
   if (result.kind === 'update' && !result.id && ['updated', 'rolled_back'].includes(result.problem)) {
     const job = { id: makeId(), kind: 'update', action: 'install' };
     const r = readResult(result);
-    const entry = { job, li: addLogEntry(job, 'Firmware'), final: true, timer: 0 };
+    const entry = { job, li: addLogEntry(job, t('Firmware')), final: true, timer: 0 };
     jobs.set(job.id, entry);
     updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
     return;
@@ -293,7 +296,7 @@ function onResult(result) {
     const r = readResult(result);
     if (!r?.final) return;
     const job = { id: result.id, kind: 'morning' };
-    const entry = { job, li: addLogEntry(job, 'Morgenavis (planlagt)'), final: true, timer: 0 };
+    const entry = { job, li: addLogEntry(job, t('Morgenavis (planlagt)')), final: true, timer: 0 };
     jobs.set(job.id, entry);
     updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
     return;
@@ -322,7 +325,7 @@ function send(kind, fields = {}, label = undefined) {
   } catch (err) {
     return err.message;
   }
-  if (!client || connection !== 'connected') return 'Ikke forbundet til printeren.';
+  if (!client || connection !== 'connected') return t('Ikke forbundet til printeren.');
   if (kind === 'status') {
     client.publish(topics().job, JSON.stringify(job), { qos: 1 });
     return '';
@@ -335,14 +338,14 @@ function send(kind, fields = {}, label = undefined) {
   entry.timer = setTimeout(() => {
     if (entry.final || entry.li.dataset.state !== 'sent') return;
     entry.final = true;
-    updateEntry(entry, 'failed', 'Intet svar. Er printeren tændt og på nettet?');
+    updateEntry(entry, 'failed', t('Intet svar. Er printeren tændt og på nettet?'));
     render();
   }, wait);
   client.publish(topics().job, JSON.stringify(job), { qos: 1 }, (err) => {
     if (err && !entry.final) {
       entry.final = true;
       clearTimeout(entry.timer);
-      updateEntry(entry, 'failed', 'Kunne ikke sende. Prøv igen.');
+      updateEntry(entry, 'failed', t('Kunne ikke sende. Prøv igen.'));
       render();
     }
   });
@@ -388,7 +391,7 @@ async function drawPreview() {
   if (wanted.draft !== undefined) {  // the editor: a tool definition with its defaults
     if (wanted.draft === null) {
       canvas.hidden = true;
-      note.textContent = 'Forhåndsvisningen kommer, når definitionen kan gemmes.';
+      note.textContent = t('Forhåndsvisningen kommer, når definitionen kan gemmes.');
       previewKey = '';
       return;
     }
@@ -408,7 +411,7 @@ async function drawPreview() {
       const def = userTools.find((x) => x.id === job.tool);
       if (!def) {
         canvas.hidden = true;
-        note.textContent = 'Værktøjet findes ikke på printeren.';
+        note.textContent = t('Værktøjet findes ikke på printeren.');
         return;
       }
       const defText = JSON.stringify(def);
@@ -424,12 +427,12 @@ async function drawPreview() {
   const r = render();
   if (r.refused) {
     canvas.hidden = true;
-    note.textContent = `Printeren ville sige nej: ${r.refused}`;
+    note.textContent = t('Printeren ville sige nej: {why}', { why: r.refused });
     return;
   }
   if (r.nothing) {
     canvas.hidden = true;
-    note.textContent = 'Det her printer ikke noget.';
+    note.textContent = t('Det her printer ikke noget.');
     return;
   }
   drawRows(canvas, r);
@@ -490,8 +493,8 @@ const ctx = {
   },
   connect(input) {
     const host = String(input.host || '').trim().replace(/^(wss?|mqtts?):\/\//, '').replace(/[:/].*$/, '');
-    if (!validHost(host)) return 'Skriv broker-adressen uden https:// og port, fx xxxx.emqxsl.com.';
-    if (!input.user.trim() || !input.password) return 'Udfyld brugernavn og adgangskode.';
+    if (!validHost(host)) return t('Skriv broker-adressen uden https:// og port, fx xxxx.emqxsl.com.');
+    if (!input.user.trim() || !input.password) return t('Udfyld brugernavn og adgangskode.');
     settings = {
       host,
       user: input.user.trim(),
@@ -596,15 +599,18 @@ function markNav() {
   }
 }
 
-$('nav-tools').replaceChildren(...STANDARD_TOOLS.map((t) =>
-  h('li', {}, h('a', { href: `#/${t.id}`, 'data-route': t.id, text: t.title }))));
+function renderToolNav() {
+  $('nav-tools').replaceChildren(...STANDARD_TOOLS.map((x) =>
+  h('li', {}, h('a', { href: `#/${x.id}`, 'data-route': x.id, text: t(x.title) }))));
+}
+renderToolNav();
 
 function renderNav() {
-  const items = [...userTools].sort((a, b) => a.title.localeCompare(b.title, 'da'))
-    .map((t) => h('li', {}, h('a', { href: `#/mine/${t.id}`, 'data-route': `mine/${t.id}`, text: t.title })));
-  items.push(h('li', {}, h('a', { href: '#/new', 'data-route': 'new', class: 'nav-new', text: 'Nyt værktøj' })));
-  items.push(h('li', {}, h('a', { href: '#/chat', 'data-route': 'chat', class: 'nav-claude', text: 'Lav med Claude' })));
-  if (!userTools.length) items.unshift(h('li', {}, h('a', { href: '#/mine', 'data-route': 'mine', text: 'Om dine egne værktøjer' })));
+  const items = [...userTools].sort((a, b) => a.title.localeCompare(b.title, locale()))
+    .map((x) => h('li', {}, h('a', { href: `#/mine/${x.id}`, 'data-route': `mine/${x.id}`, text: x.title })));
+  items.push(h('li', {}, h('a', { href: '#/new', 'data-route': 'new', class: 'nav-new', text: t('Nyt værktøj') })));
+  items.push(h('li', {}, h('a', { href: '#/chat', 'data-route': 'chat', class: 'nav-claude', text: t('Lav med Claude') })));
+  if (!userTools.length) items.unshift(h('li', {}, h('a', { href: '#/mine', 'data-route': 'mine', text: t('Om dine egne værktøjer') })));
   $('nav-mine').replaceChildren(...items);
   markNav();
 }
@@ -640,6 +646,34 @@ menuButton.addEventListener('click', () => {
 });
 $('scrim').addEventListener('click', closeMenu);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+// ---- Language ----------------------------------------------------------------
+
+// The page's fixed texts (index.html): data-i18n holds the Danish text, the
+// element shows it in the chosen language; data-i18n-label does aria-label.
+function translateStatic() {
+  for (const el of document.querySelectorAll('[data-i18n]')) {
+    el.dataset.i18n ||= el.textContent.trim();
+    el.textContent = t(el.dataset.i18n);
+  }
+  for (const el of document.querySelectorAll('[data-i18n-label]')) {
+    el.dataset.i18nLabel ||= el.getAttribute('aria-label');
+    el.setAttribute('aria-label', t(el.dataset.i18nLabel));
+  }
+}
+
+const langSelect = $('language');
+langSelect.replaceChildren(...LANGUAGES.map((l) => h('option', { value: l.code, text: l.name, lang: l.code })));
+langSelect.value = language();
+langSelect.addEventListener('change', () => setLanguage(langSelect.value));
+onLanguageChange(() => {
+  langSelect.value = language();
+  translateStatic();
+  renderToolNav();
+  renderNav();
+  if (currentRoute) show(currentRoute);  // rebuilds the page; what's typed in a form starts over
+});
+translateStatic();
 
 // ---- Start -------------------------------------------------------------------
 

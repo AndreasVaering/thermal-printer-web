@@ -6,6 +6,7 @@
 import {
   DAYS, DAY_NAMES, SCHEDULE_ID, buildJob, describeDays, describeJob, parseToolText, slugify,
 } from './lib.js';
+import { t } from './i18n.js';
 import { EXAMPLE_TOOL, STANDARD_TOOLS, findTool, fromDefinition, presetDefinition } from './tools.js';
 import { h, toolView } from './views.js';
 
@@ -21,11 +22,11 @@ export function userToolView(def, ctx) {
   const view = toolView(fromDefinition(def), ctx);
   const error = errorLine();
   const actions = h('div', { class: 'actions tool-admin' },
-    h('a', { class: 'button-link', href: `#/chat/${def.id}`, text: 'Ret med Claude' }),
-    h('a', { class: 'button-link', href: `#/edit/${def.id}`, text: 'Rediger' }),
-    h('a', { class: 'button-link', href: `#/plans?tool=${def.id}`, text: 'Planlæg' }),
-    h('button', { type: 'button', class: 'quiet', text: 'Slet', onclick: () => {
-      if (!window.confirm(`Slet "${def.title}" fra printeren? Planer, der bruger det, holder op med at printe.`)) return;
+    h('a', { class: 'button-link', href: `#/chat/${def.id}`, text: t('Ret med Claude') }),
+    h('a', { class: 'button-link', href: `#/edit/${def.id}`, text: t('Rediger') }),
+    h('a', { class: 'button-link', href: `#/plans?tool=${def.id}`, text: t('Planlæg') }),
+    h('button', { type: 'button', class: 'quiet', text: t('Slet'), onclick: () => {
+      if (!window.confirm(t('Slet "{title}" fra printeren? Planer, der bruger det, holder op med at printe.', { title: def.title }))) return;
       const err = ctx.send('tool-delete', { tool: def.id });
       if (err) error.textContent = err;
       else ctx.go('mine');
@@ -39,10 +40,10 @@ export function userToolView(def, ctx) {
 export function editorView(ctx, def = null) {
   const error = errorLine();
   const status = h('p', { class: 'note', 'aria-live': 'polite' });
-  const existing = () => ctx.userTools().map((t) => t.id);
+  const existing = () => ctx.userTools().map((x) => x.id);
 
   // A: a standard tool with your choices, saved as one click ("Svær sudoku").
-  const presetTitle = h('input', { autocomplete: 'off', placeholder: 'Fx Svær sudoku', id: 'preset-title' });
+  const presetTitle = h('input', { autocomplete: 'off', placeholder: t('Fx Svær sudoku'), id: 'preset-title' });
   const baseName = `base-${Math.random().toString(36).slice(2, 7)}`;
   const holder = h('div');
   let embedded = null;
@@ -51,22 +52,22 @@ export function editorView(ctx, def = null) {
     embedded = toolView(tool, ctx, { embedded: true });
     holder.replaceChildren(embedded.el);
     if (!presetTitle.value || presetTitle.dataset.auto === '1') {
-      presetTitle.value = tool.title;
+      presetTitle.value = t(tool.title);
       presetTitle.dataset.auto = '1';
     }
     embedded.shown?.();
   };
   presetTitle.addEventListener('input', () => { presetTitle.dataset.auto = '0'; });
-  const bases = STANDARD_TOOLS.filter((t) => t.kind !== 'text' && t.kind !== 'doc');
-  const chips = h('div', { class: 'choice-row' }, bases.map((t, i) => h('label', { class: 'choice' },
-    h('input', { type: 'radio', name: baseName, value: t.id, checked: i === 0, onchange: () => pick(t.id) }),
-    h('span', { text: t.title }))));
+  const bases = STANDARD_TOOLS.filter((x) => x.kind !== 'text' && x.kind !== 'doc');
+  const chips = h('div', { class: 'choice-row' }, bases.map((x, i) => h('label', { class: 'choice' },
+    h('input', { type: 'radio', name: baseName, value: x.id, checked: i === 0, onchange: () => pick(x.id) }),
+    h('span', { text: t(x.title) }))));
   const presetError = errorLine();
-  const presetButton = h('button', { type: 'button', class: 'print', text: 'Gem som mit værktøj', 'data-print': '',
+  const presetButton = h('button', { type: 'button', class: 'print', text: t('Gem som mit værktøj'), 'data-print': '',
     onclick: () => {
       presetError.textContent = '';
       const title = presetTitle.value.trim();
-      if (!title) { presetError.textContent = 'Giv værktøjet et navn.'; return; }
+      if (!title) { presetError.textContent = t('Giv værktøjet et navn.'); return; }
       const kind = chips.querySelector('input:checked').value;
       let job;
       try {
@@ -84,7 +85,7 @@ export function editorView(ctx, def = null) {
 
   // B: the definition itself (tool/1 JSON): what Claude writes in the chat too.
   const text = h('textarea', { class: 'code', rows: 22, spellcheck: false, id: 'tool-json' });
-  text.value = def ? JSON.stringify(def, null, 2) : EXAMPLE_TOOL;
+  text.value = def ? JSON.stringify(def, null, 2) : t(EXAMPLE_TOOL);
   const check = () => {
     error.textContent = '';
     let parsed;
@@ -98,23 +99,23 @@ export function editorView(ctx, def = null) {
     }
     const why = ctx.checkTool(text.value);
     if (why === null) {
-      status.textContent = 'Forhåndsvisningen indlæses…';
+      status.textContent = t('Forhåndsvisningen indlæses…');
     } else if (why) {
-      status.textContent = `Printeren ville sige nej: ${why}`;
+      status.textContent = t('Printeren ville sige nej: {why}', { why });
       status.classList.add('bad');
       ctx.previewDraft(null);
       return null;
     } else {
       const overwrite = !def && existing().includes(parsed.id);
-      status.textContent = overwrite ? `Klar. Der findes allerede et værktøj med id "${parsed.id}": det bliver erstattet.`
-        : 'Klar til at gemme. Forhåndsvisningen viser standardværdierne.';
+      status.textContent = overwrite ? t('Klar. Der findes allerede et værktøj med id "{id}": det bliver erstattet.', { id: parsed.id })
+        : t('Klar til at gemme. Forhåndsvisningen viser standardværdierne.');
     }
     status.classList.remove('bad');
     ctx.previewDraft(text.value);
     return parsed;
   };
   text.addEventListener('input', check);
-  const save = h('button', { type: 'button', class: 'print', text: 'Gem værktøj', 'data-print': '', onclick: () => {
+  const save = h('button', { type: 'button', class: 'print', text: t('Gem værktøj'), 'data-print': '', onclick: () => {
     const parsed = check();
     if (!parsed) { error.textContent = status.textContent; return; }
     const err = ctx.send('tool-save', { tool: parsed });
@@ -123,25 +124,25 @@ export function editorView(ctx, def = null) {
   } });
 
   const el = h('section', { class: 'view' },
-    pageHead(def ? `Rediger ${def.title}` : 'Nyt værktøj',
-      def ? 'Ret definitionen og gem. Planer, der bruger værktøjet, printer den nye udgave.'
-        : 'Gem et standardværktøj med dine valg, eller byg dit eget. Værktøjerne gemmes på printeren.'),
-    def ? null : h('h2', { class: 'section-title', text: 'Ud fra et standardværktøj' }),
+    pageHead(def ? t('Rediger {title}', { title: def.title }) : t('Nyt værktøj'),
+      def ? t('Ret definitionen og gem. Planer, der bruger værktøjet, printer den nye udgave.')
+        : t('Gem et standardværktøj med dine valg, eller byg dit eget. Værktøjerne gemmes på printeren.')),
+    def ? null : h('h2', { class: 'section-title', text: t('Ud fra et standardværktøj') }),
     def ? null : h('div', { class: 'tool-form' },
-      h('div', { class: 'field' }, h('label', { for: 'preset-title', text: 'Navn' }), presetTitle),
-      h('fieldset', { class: 'choices' }, h('legend', { text: 'Værktøj' }), chips),
+      h('div', { class: 'field' }, h('label', { for: 'preset-title', text: t('Navn') }), presetTitle),
+      h('fieldset', { class: 'choices' }, h('legend', { text: t('Værktøj') }), chips),
       holder, presetError, h('div', { class: 'actions' }, presetButton)),
-    h('h2', { class: 'section-title', text: def ? 'Definition' : 'Byg dit eget' }),
-    h('p', {}, 'Et værktøj er felter og en opgave, hvor ', h('code', { text: '{{navn}}' }),
-      ' sætter feltets værdi ind. ', h('a', { href: 'docs/tool.md', text: 'Formatet' }),
-      '. Chatten kan også skrive det for dig.'),
+    h('h2', { class: 'section-title', text: def ? t('Definition') : t('Byg dit eget') }),
+    h('p', {}, t('Et værktøj er felter og en opgave, hvor '), h('code', { text: '{{navn}}' }),
+      t(' sætter feltets værdi ind. '), h('a', { href: 'docs/tool.md', text: t('Formatet') }),
+      t('. Chatten kan også skrive det for dig.')),
     h('div', { class: 'tool-form' },
-      h('div', { class: 'field' }, h('label', { for: 'tool-json', text: 'Definition (tool/1)' }), text, status),
+      h('div', { class: 'field' }, h('label', { for: 'tool-json', text: t('Definition (tool/1)') }), text, status),
       error, h('div', { class: 'actions' }, save)));
 
   return {
     el,
-    title: def ? `Rediger ${def.title}` : 'Nyt værktøj',
+    title: def ? t('Rediger {title}', { title: def.title }) : t('Nyt værktøj'),
     setDefinition(value) {  // from the chat
       text.value = value;
       check();
@@ -159,7 +160,7 @@ export function editorView(ctx, def = null) {
 // ---- Schedules ----------------------------------------------------------------------
 
 function whatLabel(job, ctx) {
-  if (job?.kind === 'tool') return ctx.userTools().find((t) => t.id === job.tool)?.title ?? `Værktøj ${job.tool} (slettet?)`;
+  if (job?.kind === 'tool') return ctx.userTools().find((x) => x.id === job.tool)?.title ?? t('Værktøj {tool} (slettet?)', { tool: job.tool });
   return describeJob(job ?? {});
 }
 
@@ -171,20 +172,20 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
   const what = h('select', { id: 'plan-what' });
   const holder = h('div');
   let current = null;
-  const title = h('input', { id: 'plan-title', autocomplete: 'off', placeholder: 'Valgfri' });
+  const title = h('input', { id: 'plan-title', autocomplete: 'off', placeholder: t('Valgfri') });
   const time = h('input', { type: 'time', value: '07:00', class: 'time', id: 'plan-time' });
   const dayBoxes = DAYS.map((d, i) => h('label', { class: 'choice' },
-    h('input', { type: 'checkbox', value: d, checked: i < 5 }), h('span', { text: DAY_NAMES[d] })));
+    h('input', { type: 'checkbox', value: d, checked: i < 5 }), h('span', { text: t(DAY_NAMES[d]) })));
   const formError = errorLine();
   const saved = h('p', { class: 'note', 'aria-live': 'polite' });
 
   let wantTool = preselect;  // "Planlæg" on a tool: select it once the printer's list has it
   const options = () => {
-    const keep = wantTool && ctx.userTools().some((t) => t.id === wantTool) ? `mine:${wantTool}` : what.value || '';
-    const std = h('optgroup', { label: 'Værktøjer' }, STANDARD_TOOLS.filter((t) => t.kind !== 'text')
-      .map((t) => h('option', { value: `std:${t.id}`, text: t.title })));
+    const keep = wantTool && ctx.userTools().some((x) => x.id === wantTool) ? `mine:${wantTool}` : what.value || '';
+    const std = h('optgroup', { label: t('Værktøjer') }, STANDARD_TOOLS.filter((x) => x.kind !== 'text')
+      .map((x) => h('option', { value: `std:${x.id}`, text: t(x.title) })));
     const mine = ctx.userTools();
-    const own = mine.length ? h('optgroup', { label: 'Mine værktøjer' }, mine.map((t) => h('option', { value: `mine:${t.id}`, text: t.title }))) : null;
+    const own = mine.length ? h('optgroup', { label: t('Mine værktøjer') }, mine.map((x) => h('option', { value: `mine:${x.id}`, text: x.title }))) : null;
     what.replaceChildren(...[own, std].filter(Boolean));
     if (keep && [...what.options].some((o) => o.value === keep)) {
       what.value = keep;
@@ -193,7 +194,7 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
   };
   const pick = () => {
     const [type, id] = what.value.split(':');
-    const def = type === 'mine' ? ctx.userTools().find((t) => t.id === id) : null;
+    const def = type === 'mine' ? ctx.userTools().find((x) => x.id === id) : null;
     const tool = def ? fromDefinition(def) : findTool(id);
     if (!tool) return;
     current = { tool, view: toolView(tool, ctx, { embedded: true }) };
@@ -202,7 +203,7 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
   };
   what.addEventListener('change', pick);
 
-  const saveButton = h('button', { type: 'button', class: 'print', text: 'Gem planen', 'data-print': '', onclick: () => {
+  const saveButton = h('button', { type: 'button', class: 'print', text: t('Gem planen'), 'data-print': '', onclick: () => {
     formError.textContent = '';
     saved.textContent = '';
     if (!current) return;
@@ -215,7 +216,7 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
       formError.textContent = err.message;
       return;
     }
-    const name = title.value.trim() || current.tool.title;
+    const name = title.value.trim() || t(current.tool.title);
     const taken = ctx.schedules().map((s) => s.id);
     let id = slugify(name, 15);
     for (let n = 2; taken.includes(id); n++) id = `${slugify(name, 12)}-${n}`;
@@ -224,7 +225,7 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
       days: days.length === 7 ? 'daily' : days, job };
     const err = ctx.send('schedule-save', { schedule });
     if (err) formError.textContent = err;
-    else saved.textContent = `Sendt til printeren: ${name}, ${describeDays(schedule.days)} kl. ${time.value}.`;
+    else saved.textContent = t('Sendt til printeren: {name}, {days} kl. {time}.', { name, days: describeDays(schedule.days), time: time.value });
   } });
 
   const warn = h('div');
@@ -232,35 +233,35 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
     warn.replaceChildren(...[topicsWarning(ctx, 'schedules')].filter(Boolean));
     const items = ctx.schedules();
     if (!items.length) {
-      list.replaceChildren(h('li', { class: 'empty-line', text: 'Ingen planer endnu.' }));
+      list.replaceChildren(h('li', { class: 'empty-line', text: t('Ingen planer endnu.') }));
       return;
     }
     list.replaceChildren(...items.map((s) => h('li', { class: s.on === false ? 'paused' : '' },
       h('div', { class: 'schedule-text' },
         h('strong', { text: s.title || s.id }),
-        h('span', { text: `${describeDays(s.days)} kl. ${s.time}${s.on === false ? ', på pause' : ''}` }),
+        h('span', { text: t('{days} kl. {time}', { days: describeDays(s.days), time: s.time }) + (s.on === false ? t(', på pause') : '') }),
         h('span', { class: 'quiet-text', text: whatLabel(s.job, ctx) })),
       h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'quiet', text: s.on === false ? 'Genoptag' : 'Sæt på pause', onclick: () => {
+        h('button', { type: 'button', class: 'quiet', text: s.on === false ? t('Genoptag') : t('Sæt på pause'), onclick: () => {
           listError.textContent = ctx.send('schedule-save', { schedule: { ...s, on: s.on === false } }) || '';
         } }),
-        h('button', { type: 'button', class: 'quiet', text: 'Slet', onclick: () => {
-          if (!window.confirm(`Slet planen "${s.title || s.id}"?`)) return;
+        h('button', { type: 'button', class: 'quiet', text: t('Slet'), onclick: () => {
+          if (!window.confirm(t('Slet planen "{title}"?', { title: s.title || s.id }))) return;
           listError.textContent = ctx.send('schedule-delete', { schedule: s.id }) || '';
         } })))));
   };
 
   const el = h('div', {},
-    h('h2', { class: 'section-title', text: 'Andre planer' }),
-    h('p', { class: 'note', text: 'Ethvert værktøj, også dine egne, kan printes af sig selv på faste tidspunkter.' }),
+    h('h2', { class: 'section-title', text: t('Andre planer') }),
+    h('p', { class: 'note', text: t('Ethvert værktøj, også dine egne, kan printes af sig selv på faste tidspunkter.') }),
     warn, list, listError,
-    h('h3', { class: 'sub-title', text: 'Ny plan' }),
+    h('h3', { class: 'sub-title', text: t('Ny plan') }),
     h('div', { class: 'tool-form' },
-      h('div', { class: 'field' }, h('label', { for: 'plan-what', text: 'Hvad skal printes' }), what),
+      h('div', { class: 'field' }, h('label', { for: 'plan-what', text: t('Hvad skal printes') }), what),
       holder,
-      h('div', { class: 'field' }, h('label', { for: 'plan-time', text: 'Klokken' }), time),
-      h('fieldset', { class: 'choices' }, h('legend', { text: 'Dage' }), h('div', { class: 'choice-row' }, dayBoxes)),
-      h('div', { class: 'field' }, h('label', { for: 'plan-title', text: 'Navn på planen' }), title),
+      h('div', { class: 'field' }, h('label', { for: 'plan-time', text: t('Klokken') }), time),
+      h('fieldset', { class: 'choices' }, h('legend', { text: t('Dage') }), h('div', { class: 'choice-row' }, dayBoxes)),
+      h('div', { class: 'field' }, h('label', { for: 'plan-title', text: t('Navn på planen') }), title),
       saved, formError, h('div', { class: 'actions' }, saveButton)));
 
   let lastTools = '';
@@ -272,7 +273,7 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
       render();
     },
     update() {
-      const key = JSON.stringify(ctx.userTools().map((t) => [t.id, t.title]));
+      const key = JSON.stringify(ctx.userTools().map((x) => [x.id, x.title]));
       if (key !== lastTools) {
         lastTools = key;
         const before = what.value;
@@ -287,11 +288,11 @@ export function schedulesSection(ctx, { tool: preselect = '' } = {}) {
 // When the broker's rules were made before tools and schedules existed.
 export function topicsWarning(ctx, topic) {
   const missing = ctx.missingTopics?.() ?? [];
-  const hit = missing.find((t) => t.endsWith(`/${topic}`));
+  const hit = missing.find((x) => x.endsWith(`/${topic}`));
   if (!hit) return null;
-  return h('p', { class: 'warning' }, `Brokeren lader ikke hjemmesiden læse ${hit}. Tilføj en regel i EMQX-konsollen under `,
-    h('em', { text: 'Access Control → Client Authorization' }),
-    `: web må abonnere på ${hit}, og printer må publicere på det. Se docs/mqtt.md.`);
+  return h('p', { class: 'warning' }, t('Brokeren lader ikke hjemmesiden læse {topic}. Tilføj en regel i EMQX-konsollen under ', { topic: hit }),
+    h('em', { text: t('Access Control → Client Authorization') }),
+    t(': web må abonnere på {topic}, og printer må publicere på det. Se docs/mqtt.md.', { topic: hit }));
 }
 
 // ---- About (no tools yet) ------------------------------------------------------------
@@ -302,18 +303,18 @@ export function mineView(ctx) {
   const render = () => {
     warn.replaceChildren(...[topicsWarning(ctx, 'tools')].filter(Boolean));
     const tools = ctx.userTools();
-    list.replaceChildren(...(tools.length ? tools.map((t) => h('li', {},
-      h('div', { class: 'schedule-text' }, h('a', { href: `#/mine/${t.id}`, text: t.title }),
-        h('span', { class: 'quiet-text', text: t.summary || (t.fields?.length ? `${t.fields.length} felter` : 'Uden felter') })),
-      h('div', { class: 'actions' }, h('a', { class: 'button-link', href: `#/edit/${t.id}`, text: 'Rediger' }))))
-      : [h('li', { class: 'empty-line', text: 'Du har ingen endnu.' })]));
+    list.replaceChildren(...(tools.length ? tools.map((x) => h('li', {},
+      h('div', { class: 'schedule-text' }, h('a', { href: `#/mine/${x.id}`, text: x.title }),
+        h('span', { class: 'quiet-text', text: x.summary || (x.fields?.length ? t('{n} felter', { n: x.fields.length }) : t('Uden felter')) })),
+      h('div', { class: 'actions' }, h('a', { class: 'button-link', href: `#/edit/${x.id}`, text: t('Rediger') }))))
+      : [h('li', { class: 'empty-line', text: t('Du har ingen endnu.') })]));
   };
   return {
     el: h('section', { class: 'view' },
-      pageHead('Mine værktøjer', 'Værktøjer, du selv har lavet eller tilpasset. De gemmes på printeren, så alle, der bruger den, ser dem.'),
+      pageHead(t('Mine værktøjer'), t('Værktøjer, du selv har lavet eller tilpasset. De gemmes på printeren, så alle, der bruger den, ser dem.')),
       warn, list,
-      h('div', { class: 'actions' }, h('a', { class: 'button-link primary', href: '#/new', text: 'Nyt værktøj' }))),
-    title: 'Mine værktøjer',
+      h('div', { class: 'actions' }, h('a', { class: 'button-link primary', href: '#/new', text: t('Nyt værktøj') }))),
+    title: t('Mine værktøjer'),
     shown: render,
     update: render,
   };

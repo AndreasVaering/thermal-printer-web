@@ -15,6 +15,7 @@ import {
   updateView,
   utf8Length,
 } from './lib.js';
+import { t } from './i18n.js';
 import { fieldDisabled, initialValues } from './tools.js';
 
 // ---- Small DOM helpers ---------------------------------------------------------
@@ -52,15 +53,15 @@ function errorLine() {
 function choiceField(field, value, onChange, type = 'radio') {
   const name = nextId(field.name);
   const selected = type === 'radio' ? [value] : value;
-  const fs = h('fieldset', { class: 'choices' }, h('legend', { text: field.label }));
+  const fs = h('fieldset', { class: 'choices' }, h('legend', { text: t(field.label) }));
   const row = h('div', { class: 'choice-row' });
   for (const opt of field.options) {
     row.append(h('label', { class: 'choice' },
       h('input', { type, name, value: opt.value, checked: selected.includes(opt.value), onchange: onChange }),
-      h('span', { text: opt.label })));
+      h('span', { text: t(opt.label) })));
   }
   fs.append(row);
-  if (field.hint) fs.append(h('p', { class: 'hint', text: field.hint }));
+  if (field.hint) fs.append(h('p', { class: 'hint', text: t(field.hint) }));
   return fs;
 }
 
@@ -72,16 +73,16 @@ function readChoice(fs, type) {
 
 function textField(field, value, onChange) {
   const id = nextId(field.name);
-  const wrap = h('div', { class: 'field' }, h('label', { for: id, text: field.label }));
+  const wrap = h('div', { class: 'field' }, h('label', { for: id, text: t(field.label) }));
   let input;
   if (field.type === 'text') {
-    input = h('input', { id, value, autocomplete: 'off', placeholder: field.placeholder ?? '', oninput: onChange });
+    input = h('input', { id, value, autocomplete: 'off', placeholder: field.placeholder ? t(field.placeholder) : '', oninput: onChange });
   } else if (field.type === 'number') {
     input = h('input', { id, type: 'number', step: 1, value: String(value ?? ''), min: field.min, max: field.max,
       inputMode: 'numeric', class: 'number', oninput: onChange });
   } else if (field.type === 'list') {
     input = h('textarea', { id, rows: Math.max(4, (value?.length ?? 0) + 1), spellcheck: true, oninput: onChange,
-      class: 'paper-input list', placeholder: field.placeholder ?? 'Én pr. linje' });
+      class: 'paper-input list', placeholder: field.placeholder ? t(field.placeholder) : t('Én pr. linje') });
     input.value = Array.isArray(value) ? value.join('\n') : value ?? '';
   } else {
     input = h('textarea', {
@@ -91,24 +92,24 @@ function textField(field, value, onChange) {
     input.value = value;
   }
   wrap.append(input);
-  if (field.type === 'list') wrap.append(h('p', { class: 'hint', text: 'Én pr. linje.' }));
+  if (field.type === 'list') wrap.append(h('p', { class: 'hint', text: t('Én pr. linje.') }));
   const note = h('p', { class: 'count', 'aria-live': 'polite' });
   wrap.append(note);
-  if (field.hint) wrap.append(h('p', { class: 'hint', text: field.hint }));
+  if (field.hint) wrap.append(h('p', { class: 'hint', text: t(field.hint) }));
   const refresh = () => {
     note.classList.remove('over');
     if (field.type === 'json') {
       if (!input.value.trim()) { note.textContent = ''; return; }
       try {
         JSON.parse(input.value);
-        note.textContent = `Gyldig JSON, ${Math.ceil(utf8Length(input.value) / 1024)} KB`;
+        note.textContent = t('Gyldig JSON, {kb} KB', { kb: Math.ceil(utf8Length(input.value) / 1024) });
       } catch (err) {
-        note.textContent = `Ikke gyldig JSON endnu: ${err.message}`;
+        note.textContent = t('Ikke gyldig JSON endnu: {error}', { error: err.message });
         note.classList.add('over');
       }
     } else if (field.maxBytes && field.type === 'textarea') {
       const left = field.maxBytes - utf8Length(input.value);
-      note.textContent = left >= 0 ? `Plads til ${left} tegn mere` : `${-left} tegn for meget`;
+      note.textContent = left >= 0 ? t('Plads til {n} tegn mere', { n: left }) : t('{n} tegn for meget', { n: -left });
       note.classList.toggle('over', left < 0);
     }
   };
@@ -133,7 +134,7 @@ export function toolView(tool, ctx, { embedded = false } = {}) {
   const controls = new Map();  // name -> { el, read(), write(v) }
   const error = errorLine();
   const note = h('p', { class: 'note' });
-  const button = h('button', { type: 'submit', class: 'print', text: tool.button, 'data-print': '' });
+  const button = h('button', { type: 'submit', class: 'print', text: t(tool.button), 'data-print': '' });
 
   const form = h('form', { class: 'tool-form', novalidate: true });
   const sync = () => {
@@ -166,8 +167,8 @@ export function toolView(tool, ctx, { embedded = false } = {}) {
     };
     if (field.type === 'toggle') {
       const box = h('input', { type: 'checkbox', checked: Boolean(values[field.name]), onchange: changed(field.name) });
-      const fs = h('div', { class: 'field' }, h('label', { class: 'choice' }, box, h('span', { text: field.label })),
-        field.hint ? h('p', { class: 'hint', text: field.hint }) : null);
+      const fs = h('div', { class: 'field' }, h('label', { class: 'choice' }, box, h('span', { text: t(field.label) })),
+        field.hint ? h('p', { class: 'hint', text: t(field.hint) }) : null);
       controls.set(field.name, { el: fs, read: () => box.checked, write: (v) => { box.checked = Boolean(v); } });
       form.append(fs);
     } else if (field.type === 'choice' || field.type === 'multi') {
@@ -183,20 +184,20 @@ export function toolView(tool, ctx, { embedded = false } = {}) {
       });
       form.append(fs);
     } else {
-      const t = textField(field, values[field.name], changed(field.name));
-      const read = field.type === 'list' ? () => listValue(t.input.value)
-        : field.type === 'number' ? () => (t.input.value === '' ? undefined : Number.parseInt(t.input.value, 10))
-          : () => t.input.value;
+      const tf = textField(field, values[field.name], changed(field.name));
+      const read = field.type === 'list' ? () => listValue(tf.input.value)
+        : field.type === 'number' ? () => (tf.input.value === '' ? undefined : Number.parseInt(tf.input.value, 10))
+          : () => tf.input.value;
       controls.set(field.name, {
-        el: t.input,
+        el: tf.input,
         read,
-        write: (v) => { t.input.value = Array.isArray(v) ? v.join('\n') : v ?? ''; t.refresh(); },
+        write: (v) => { tf.input.value = Array.isArray(v) ? v.join('\n') : v ?? ''; tf.refresh(); },
       });
-      form.append(t.wrap);
+      form.append(tf.wrap);
     }
   }
   sync();
-  const reroll = tool.seed ? h('button', { type: 'button', class: 'quiet', text: tool.seed.button, onclick: () => {
+  const reroll = tool.seed ? h('button', { type: 'button', class: 'quiet', text: t(tool.seed.button), onclick: () => {
     seed = randomSeed();
     preview();
   } }) : null;
@@ -226,10 +227,10 @@ export function toolView(tool, ctx, { embedded = false } = {}) {
   });
 
   const el = embedded ? h('div', { class: 'embedded-tool' }, form)
-    : h('section', { class: 'view tool' }, pageHead(tool.title, tool.summary), form);
+    : h('section', { class: 'view tool' }, pageHead(t(tool.title), t(tool.summary)), form);
   return {
     el,
-    title: tool.title,
+    title: t(tool.title),
     values: () => {
       for (const f of tool.fields) values[f.name] = controls.get(f.name).read();
       return currentFields();
@@ -268,16 +269,16 @@ export function plansView(ctx) {
   const quote = h('input', { type: 'checkbox', onchange: markDirty });
   const news = h('input', { type: 'checkbox', onchange: markDirty });
   const puzzleName = nextId('puzzle');
-  const puzzles = [['', 'Ingen'], ['sudoku', 'Sudoku'], ['crossword', 'Krydsord'], ['chess', 'Skakopgave']]
+  const puzzles = [['', t('Ingen')], ['sudoku', t('Sudoku')], ['crossword', t('Krydsord')], ['chess', t('Skakopgave')]]
     .map(([value, label]) => h('label', { class: 'choice' },
       h('input', { type: 'radio', name: puzzleName, value, onchange: markDirty }), h('span', { text: label })));
   const sources = NEWS_SOURCES.map((value) => h('label', { class: 'choice' },
     h('input', { type: 'checkbox', value, onchange: markDirty }), h('span', { text: NEWS_NAMES[value] })));
 
   const fill = (status) => {
-    const t = status?.morning_time;
-    daily.checked = Boolean(t && t !== 'off');
-    if (daily.checked) time.value = t.padStart(5, '0');
+    const mt = status?.morning_time;
+    daily.checked = Boolean(mt && mt !== 'off');
+    if (daily.checked) time.value = mt.padStart(5, '0');
     time.disabled = !daily.checked;
     const p = parseMorningParts(status?.morning_parts ?? 'quote,news,crossword') ?? { quote: true, news: true, puzzle: '' };
     quote.checked = p.quote;
@@ -287,19 +288,19 @@ export function plansView(ctx) {
     for (const l of sources) l.firstChild.checked = src.includes(l.firstChild.value);
   };
 
-  const button = h('button', { type: 'submit', class: 'print', text: 'Gem planen', 'data-print': '' });
+  const button = h('button', { type: 'submit', class: 'print', text: t('Gem planen'), 'data-print': '' });
   const form = h('form', { class: 'tool-form', novalidate: true },
-    h('fieldset', { class: 'choices' }, h('legend', { text: 'Hvornår' }),
+    h('fieldset', { class: 'choices' }, h('legend', { text: t('Hvornår') }),
       h('div', { class: 'choice-row' },
-        h('label', { class: 'choice' }, daily, h('span', { text: 'Print hver dag kl.' })), time)),
-    h('fieldset', { class: 'choices' }, h('legend', { text: 'Indhold' }),
+        h('label', { class: 'choice' }, daily, h('span', { text: t('Print hver dag kl.') })), time)),
+    h('fieldset', { class: 'choices' }, h('legend', { text: t('Indhold') }),
       h('div', { class: 'choice-row' },
-        h('label', { class: 'choice' }, quote, h('span', { text: 'Citat' })),
-        h('label', { class: 'choice' }, news, h('span', { text: 'Nyheder' })))),
-    h('fieldset', { class: 'choices' }, h('legend', { text: 'Opgave' }), h('div', { class: 'choice-row' }, puzzles),
-      h('p', { class: 'hint', text: 'Én opgave om dagen, i den sværhed der passer til ugedagen.' })),
-    h('fieldset', { class: 'choices' }, h('legend', { text: 'Nyhedskilder' }), h('div', { class: 'choice-row' }, sources),
-      h('p', { class: 'hint', text: 'Gælder også Nyheder-værktøjet, når der ikke er valgt kilder.' })),
+        h('label', { class: 'choice' }, quote, h('span', { text: t('Citat') })),
+        h('label', { class: 'choice' }, news, h('span', { text: t('Nyheder') })))),
+    h('fieldset', { class: 'choices' }, h('legend', { text: t('Opgave') }), h('div', { class: 'choice-row' }, puzzles),
+      h('p', { class: 'hint', text: t('Én opgave om dagen, i den sværhed der passer til ugedagen.') })),
+    h('fieldset', { class: 'choices' }, h('legend', { text: t('Nyhedskilder') }), h('div', { class: 'choice-row' }, sources),
+      h('p', { class: 'hint', text: t('Gælder også Nyheder-værktøjet, når der ikke er valgt kilder.') })),
     saved, error, h('div', { class: 'actions' }, button));
 
   form.addEventListener('submit', (e) => {
@@ -314,12 +315,12 @@ export function plansView(ctx) {
       }),
       'news-sources': sources.filter((l) => l.firstChild.checked).map((l) => l.firstChild.value).join(','),
     };
-    if (!wanted['morning-parts']) { error.textContent = 'Vælg mindst én ting til morgenavisen.'; return; }
-    if (!wanted['news-sources']) { error.textContent = 'Vælg mindst én nyhedskilde.'; return; }
+    if (!wanted['morning-parts']) { error.textContent = t('Vælg mindst én ting til morgenavisen.'); return; }
+    if (!wanted['news-sources']) { error.textContent = t('Vælg mindst én nyhedskilde.'); return; }
     const current = { 'morning-time': status?.morning_time, 'morning-parts': status?.morning_parts,
       'news-sources': status?.news_sources };
     const changes = Object.entries(wanted).filter(([key, value]) => value !== current[key]);
-    if (changes.length === 0) { saved.textContent = 'Planen er allerede sådan.'; dirty = false; return; }
+    if (changes.length === 0) { saved.textContent = t('Planen er allerede sådan.'); dirty = false; return; }
     for (const [key, value] of changes) {
       const err = ctx.send('config', { key, value });
       if (err) { error.textContent = err; return; }
@@ -327,16 +328,16 @@ export function plansView(ctx) {
     dirty = false;
     pending = wanted;
     setTimeout(() => { pending = null; }, 20000);  // refused or no status: show the printer's values again
-    saved.textContent = 'Sendt til printeren. Se svaret på kvitteringen.';
+    saved.textContent = t('Sendt til printeren. Se svaret på kvitteringen.');
   });
 
   fill(ctx.status());
   const summary = h('p', { class: 'note' });
   return {
     el: h('section', { class: 'view' },
-      pageHead('Planer', 'Hvad printeren gør af sig selv. Lige nu: morgenavisen.'),
-      h('h2', { class: 'section-title', text: 'Morgenavis' }), summary, form),
-    title: 'Planer',
+      pageHead(t('Planer'), t('Hvad printeren gør af sig selv. Lige nu: morgenavisen.')),
+      h('h2', { class: 'section-title', text: t('Morgenavis') }), summary, form),
+    title: t('Planer'),
     update(state) {
       const s = state.status;
       if (pending && s?.online && pending['morning-time'] === s.morning_time
@@ -345,9 +346,10 @@ export function plansView(ctx) {
       if (s?.online) {
         const parts = describeMorningParts(s.morning_parts) || '–';
         summary.textContent = s.morning_time && s.morning_time !== 'off'
-          ? `Printes hver dag kl. ${s.morning_time} med ${parts}.` : `Slået fra. Indhold, når den printes: ${parts}.`;
+          ? t('Printes hver dag kl. {time} med {parts}.', { time: s.morning_time, parts })
+          : t('Slået fra. Indhold, når den printes: {parts}.', { parts });
       } else {
-        summary.textContent = 'Planen hentes fra printeren, når den er online.';
+        summary.textContent = t('Planen hentes fra printeren, når den er online.');
       }
     },
   };
@@ -359,8 +361,8 @@ export function deviceView(ctx) {
   const table = h('dl', { class: 'facts' });
   const fwText = h('p');
   const install = h('button', { type: 'button', class: 'print', hidden: true });
-  const check = h('button', { type: 'button', class: 'quiet', text: 'Søg efter ny version' });
-  const refresh = h('button', { type: 'button', class: 'quiet', text: 'Hent status nu' });
+  const check = h('button', { type: 'button', class: 'quiet', text: t('Søg efter ny version') });
+  const refresh = h('button', { type: 'button', class: 'quiet', text: t('Hent status nu') });
   const error = errorLine();
 
   check.addEventListener('click', () => { error.textContent = ctx.send('update', { action: 'check' }) || ''; });
@@ -368,42 +370,41 @@ export function deviceView(ctx) {
   install.addEventListener('click', () => {
     const version = updateView(ctx.status()).offer;
     if (!version) return;
-    const ok = window.confirm(`Printeren henter ${version}, installerer den og genstarter. `
-      + 'Den er væk i omkring et minut. Går noget galt, starter den den gamle version igen.\n\nOpdater nu?');
+    const ok = window.confirm(t('Printeren henter {version}, installerer den og genstarter. Den er væk i omkring et minut. Går noget galt, starter den den gamle version igen.\n\nOpdater nu?', { version }));
     if (ok) error.textContent = ctx.send('update', { action: 'install' }) || '';
   });
 
   const el = h('section', { class: 'view' },
-    pageHead('Printeren', 'Hvordan den har det, og hvilken firmware den kører.'),
+    pageHead(t('Printeren'), t('Hvordan den har det, og hvilken firmware den kører.')),
     table, h('div', { class: 'actions' }, refresh),
-    h('h2', { class: 'section-title', text: 'Firmware' }), fwText,
+    h('h2', { class: 'section-title', text: t('Firmware') }), fwText,
     h('div', { class: 'actions' }, install, check), error,
-    h('h2', { class: 'section-title', text: 'Log' }),
-    h('p', {}, 'Printerens log, også fra før en genstart, ligger på ',
+    h('h2', { class: 'section-title', text: t('Log') }),
+    h('p', {}, t('Printerens log, også fra før en genstart, ligger på '),
       h('a', { href: 'http://printer.local/log', text: 'printer.local/log' }),
-      '. Den kan kun åbnes på samme netværk som printeren, med samme login som firmware-siden.'));
+      t('. Den kan kun åbnes på samme netværk som printeren, med samme login som firmware-siden.')));
 
   return {
     el,
-    title: 'Printeren',
+    title: t('Printeren'),
     update(state) {
       const s = state.status;
       const rows = s?.online ? [
-        ['Tilstand', s.printer_message || s.printer || '–'],
-        ['Papir', s.paper_low ? 'Snart tomt' : 'Ok'],
-        ['I kø', String(s.queued ?? 0)],
-        ['Printet', `${s.printed ?? 0} af ${s.jobs_done ?? 0} opgaver`],
+        [t('Tilstand'), s.printer_message ? t(s.printer_message) : s.printer || '–'],
+        [t('Papir'), s.paper_low ? t('Snart tomt') : t('Ok')],
+        [t('I kø'), String(s.queued ?? 0)],
+        [t('Printet'), t('{printed} af {done} opgaver', { printed: s.printed ?? 0, done: s.jobs_done ?? 0 })],
         ['Wi-Fi', typeof s.rssi === 'number' ? `${signalWord(s.rssi)} (${s.rssi} dBm)` : '–'],
-        ['Adresse', s.ip || '–'],
-        ['Tændt i', formatUptime(s.uptime_s)],
-        ['Fri hukommelse', typeof s.free_heap === 'number' ? `${Math.round(s.free_heap / 1024)} KB` : '–'],
+        [t('Adresse'), s.ip || '–'],
+        [t('Tændt i'), formatUptime(s.uptime_s)],
+        [t('Fri hukommelse'), typeof s.free_heap === 'number' ? `${Math.round(s.free_heap / 1024)} KB` : '–'],
         ['Firmware', String(s.version ?? '–')],
-      ] : [['Tilstand', state.connection === 'connected' ? 'Offline' : 'Ikke forbundet']];
+      ] : [[t('Tilstand'), state.connection === 'connected' ? t('Offline') : t('Ikke forbundet')]];
       table.replaceChildren(...rows.map(([k, v]) => h('div', {}, h('dt', { text: k }), h('dd', { text: v }))));
       const fw = updateView(s);
-      fwText.textContent = fw.text || 'Vises, når printeren er online.';
+      fwText.textContent = fw.text || t('Vises, når printeren er online.');
       install.hidden = !fw.offer;
-      install.textContent = fw.offer ? `Opdater til ${fw.offer}` : '';
+      install.textContent = fw.offer ? t('Opdater til {version}', { version: fw.offer }) : '';
       install.disabled = !fw.canCheck || state.updating;
       check.disabled = !fw.canCheck || state.updating;
       refresh.disabled = state.connection !== 'connected';
@@ -422,19 +423,19 @@ export function settingsView(ctx) {
   const form = h('form', { class: 'tool-form', novalidate: true },
     field('host', 'Broker-adresse', { value: s.host, autocomplete: 'off', spellcheck: false, inputMode: 'url',
       placeholder: 'xxxx.eu-central-1.emqxsl.com' }),
-    field('user', 'Brugernavn', { value: s.user, autocomplete: 'username', spellcheck: false }),
-    field('password', 'Adgangskode', { value: s.password, type: 'password', autocomplete: 'current-password' }),
-    field('prefix', 'Emne-præfiks', { value: s.prefix, autocomplete: 'off', spellcheck: false }),
+    field('user', t('Brugernavn'), { value: s.user, autocomplete: 'username', spellcheck: false }),
+    field('password', t('Adgangskode'), { value: s.password, type: 'password', autocomplete: 'current-password' }),
+    field('prefix', t('Emne-præfiks'), { value: s.prefix, autocomplete: 'off', spellcheck: false }),
     h('label', { class: 'choice' }, h('input', { type: 'checkbox', name: 'remember', checked: s.remember }),
-      h('span', { text: 'Husk på denne enhed' })),
-    h('p', { class: 'hint', text: 'Uden flueben glemmes adgangskoden, når fanen lukkes.' }),
+      h('span', { text: t('Husk på denne enhed') })),
+    h('p', { class: 'hint', text: t('Uden flueben glemmes adgangskoden, når fanen lukkes.') }),
     error,
     h('div', { class: 'actions' },
-      h('button', { type: 'submit', class: 'print', text: 'Forbind' }),
-      h('button', { type: 'button', class: 'quiet', text: 'Glem login', onclick: () => {
+      h('button', { type: 'submit', class: 'print', text: t('Forbind') }),
+      h('button', { type: 'button', class: 'quiet', text: t('Glem login'), onclick: () => {
         ctx.forget();
         form.elements.password.value = '';
-        error.textContent = 'Adgangskoden er glemt på denne enhed.';
+        error.textContent = t('Adgangskoden er glemt på denne enhed.');
       } })));
 
   form.addEventListener('submit', (e) => {
@@ -449,13 +450,13 @@ export function settingsView(ctx) {
   const state = h('p', { class: 'note' });
   return {
     el: h('section', { class: 'view' },
-      pageHead('Forbindelse', 'Siden taler med printeren gennem din MQTT-broker. Brug login\'et til hjemmesiden (web), ikke printerens.'),
+      pageHead(t('Forbindelse'), t('Siden taler med printeren gennem din MQTT-broker. Brug login\'et til hjemmesiden (web), ikke printerens.')),
       state, form),
-    title: 'Forbindelse',
+    title: t('Forbindelse'),
     message(text) { error.textContent = text; },
     update(st) {
-      state.textContent = st.connection === 'connected' ? `Forbundet til ${ctx.settings().host}.`
-        : st.connection === 'connecting' ? 'Forbinder…' : st.connectionMessage || 'Ikke forbundet.';
+      state.textContent = st.connection === 'connected' ? t('Forbundet til {host}.', { host: ctx.settings().host })
+        : st.connection === 'connecting' ? t('Forbinder…') : st.connectionMessage || t('Ikke forbundet.');
     },
   };
 }
@@ -465,32 +466,32 @@ export function settingsView(ctx) {
 export function integrationsView(ctx) {
   const mqtt = h('p');
   const commands = [
-    ['tekst', 'printer beskeden med "Fra <navn>:"'],
-    ['/morgen', 'morgenavisen nu; /morgen 07:00 eller /morgen fra'],
-    ['/nyheder', 'overskrifter, fx /nyheder dr bbc'],
+    ['tekst', t('printer beskeden med "Fra <navn>:"')],
+    ['/morgen', t('morgenavisen nu; /morgen 07:00 eller /morgen fra')],
+    ['/nyheder', t('overskrifter, fx /nyheder dr bbc')],
     ['/citat', 'dagens citat'],
-    ['/sudoku', 'dagens sudoku, fx /sudoku svær'],
+    ['/sudoku', t('dagens sudoku, fx /sudoku svær')],
     ['/krydsord', 'dagens krydsord'],
-    ['/skak', 'en skakopgave, eller /skak lichess'],
+    ['/skak', t('en skakopgave, eller /skak lichess')],
     ['/monster', 'et monster-navneskilt'],
-    ['/status', 'svarer med printerens tilstand'],
+    ['/status', t('svarer med printerens tilstand')],
   ];
   return {
     el: h('section', { class: 'view' },
-      pageHead('Integrationer', 'Andre veje til printeren end denne side.'),
+      pageHead(t('Integrationer'), t('Andre veje til printeren end denne side.')),
       h('h2', { class: 'section-title', text: 'MQTT-broker' }), mqtt,
-      h('h2', { class: 'section-title', text: 'Telegram' }),
-      h('p', { text: 'Printeren har sin egen Telegram-bot. Den sættes op på printerens konsol (docs/telegram.md), og kun godkendte chats kan printe.' }),
+      h('h2', { class: 'section-title', text: t('Telegram') }),
+      h('p', { text: t('Printeren har sin egen Telegram-bot. Den sættes op på printerens konsol (docs/telegram.md), og kun godkendte chats kan printe.') }),
       h('dl', { class: 'facts commands' }, commands.map(([c, d]) => h('div', {}, h('dt', { text: c }), h('dd', { text: d })))),
-      h('h2', { class: 'section-title', text: 'Printerens egen side' }),
-      h('p', {}, 'Hjemme kan du også bruge ', h('a', { href: 'http://printer.local', text: 'printer.local' }),
-        ', og printerens eget netværk, når den ikke kan finde dit Wi-Fi.')),
-    title: 'Integrationer',
+      h('h2', { class: 'section-title', text: t('Printerens egen side') }),
+      h('p', {}, t('Hjemme kan du også bruge '), h('a', { href: 'http://printer.local', text: 'printer.local' }),
+        t(', og printerens eget netværk, når den ikke kan finde dit Wi-Fi.'))),
+    title: t('Integrationer'),
     update(state) {
       const s = ctx.settings();
       mqtt.textContent = state.connection === 'connected'
-        ? `Forbundet til ${s.host} som ${s.user}, emner ${s.prefix}/job, /result og /status.`
-        : 'Ikke forbundet. Se Forbindelse.';
+        ? t('Forbundet til {host} som {user}, emner {prefix}/job, /result og /status.', { host: s.host, user: s.user, prefix: s.prefix })
+        : t('Ikke forbundet. Se Forbindelse.');
     },
   };
 }
@@ -500,11 +501,11 @@ export function integrationsView(ctx) {
 export function mineView() {
   return {
     el: h('section', { class: 'view' },
-      pageHead('Mine værktøjer', 'Værktøjer, du selv har lavet eller tilpasset.'),
-      h('p', { class: 'empty', text: 'Du har ingen endnu.' }),
-      h('p', { text: 'Snart kan du gemme en tilpasset udgave af et værktøj, fx en indkøbsseddel med faste varer, '
-        + 'eller beskrive et nyt værktøj, som Claude laver til dig. De gemmes på printeren og kan sættes på en plan.' })),
-    title: 'Mine værktøjer',
+      pageHead(t('Mine værktøjer'), t('Værktøjer, du selv har lavet eller tilpasset.')),
+      h('p', { class: 'empty', text: t('Du har ingen endnu.') }),
+      h('p', { text: t('Snart kan du gemme en tilpasset udgave af et værktøj, fx en indkøbsseddel med faste varer, ')
+        + t('eller beskrive et nyt værktøj, som Claude laver til dig. De gemmes på printeren og kan sættes på en plan.') })),
+    title: t('Mine værktøjer'),
     update() {},
   };
 }

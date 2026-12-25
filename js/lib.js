@@ -7,6 +7,8 @@
 
 export const MAX_TEXT_BYTES = 2048;
 export const MAX_NAME_BYTES = 24;
+import { t } from './i18n.js';
+
 export const LEVELS = ['easy', 'medium', 'hard'];
 export const MAX_DOC_BYTES = 65536;
 export const NEWS_SOURCES = ['dr', 'politiken', 'berlingske', 'bbc'];
@@ -31,11 +33,16 @@ export function slugify(title, max = 24) {
 export function describeDays(days) {
   const list = days === 'daily' || days === undefined ? DAYS : days === 'weekdays' ? DAYS.slice(0, 5)
     : days === 'weekend' ? DAYS.slice(5) : DAYS.filter((d) => days.includes(d));
-  if (list.length === 7) return 'hver dag';
-  if (list.join() === DAYS.slice(0, 5).join()) return 'hverdage';
-  if (list.join() === DAYS.slice(5).join()) return 'weekend';
-  const words = list.map((d) => DAY_NAMES[d]);
-  return words.length > 1 ? `${words.slice(0, -1).join(', ')} og ${words.at(-1)}` : words[0] ?? '';
+  if (list.length === 7) return t('hver dag');
+  if (list.join() === DAYS.slice(0, 5).join()) return t('hverdage');
+  if (list.join() === DAYS.slice(5).join()) return t('weekend');
+  const words = list.map((d) => t(DAY_NAMES[d]));
+  return joinWords(words);
+}
+
+// "a, b og c" in the page's language.
+export function joinWords(words) {
+  return words.length > 1 ? t('{a} og {b}', { a: words.slice(0, -1).join(', '), b: words.at(-1) }) : words[0] ?? '';
 }
 
 const encoder = new TextEncoder();
@@ -55,9 +62,9 @@ export function parseToolText(text) {
   try {
     tool = JSON.parse(text);
   } catch (err) {
-    throw new Error(`Værktøjet er ikke gyldig JSON: ${err.message}`);
+    throw new Error(t('Værktøjet er ikke gyldig JSON: {error}', { error: err.message }));
   }
-  if (!tool || typeof tool !== 'object' || Array.isArray(tool)) throw new Error('Et værktøj er et JSON-objekt.');
+  if (!tool || typeof tool !== 'object' || Array.isArray(tool)) throw new Error(t('Et værktøj er et JSON-objekt.'));
   return tool;
 }
 
@@ -82,7 +89,7 @@ export function randomSeed() {
 export function buildJob(kind, fields = {}, id = makeId()) {
   if (kind === 'monster') {
     const name = (fields.name ?? '').trim();
-    if (utf8Length(name) > MAX_NAME_BYTES) throw new Error('Navnet er for langt (højst 24 tegn).');
+    if (utf8Length(name) > MAX_NAME_BYTES) throw new Error(t('Navnet er for langt (højst 24 tegn).'));
     const job = name ? { id, kind, name } : { id, kind };
     // Which monster: the one in the preview prints (firmware 0.8+; older ones pick their own).
     if (Number.isInteger(fields.seed) && fields.seed >= 0 && fields.seed <= 0xffffffff) job.seed = fields.seed;
@@ -90,23 +97,23 @@ export function buildJob(kind, fields = {}, id = makeId()) {
   }
   if (kind === 'sudoku') {
     const level = fields.level ?? 'medium';
-    if (!LEVELS.includes(level)) throw new Error('Vælg let, mellem eller svær.');
+    if (!LEVELS.includes(level)) throw new Error(t('Vælg let, mellem eller svær.'));
     return { id, kind, level };
   }
   if (kind === 'text') {
     const text = (fields.text ?? '').replace(/\r\n/g, '\n').replace(/\s+$/, '');
-    if (text.length === 0) throw new Error('Skriv en besked først.');
-    if (utf8Length(text) > MAX_TEXT_BYTES) throw new Error('Beskeden er for lang.');
+    if (text.length === 0) throw new Error(t('Skriv en besked først.'));
+    if (utf8Length(text) > MAX_TEXT_BYTES) throw new Error(t('Beskeden er for lang.'));
     return { id, kind, text };
   }
   if (kind === 'chess') {
     const level = fields.level ?? 'medium';
-    if (!LEVELS.includes(level)) throw new Error('Vælg let, mellem eller svær.');
+    if (!LEVELS.includes(level)) throw new Error(t('Vælg let, mellem eller svær.'));
     return fields.source === 'lichess' ? { id, kind, level, source: 'lichess' } : { id, kind, level };
   }
   if (kind === 'crossword') {
     const level = fields.level ?? 'medium';
-    if (!LEVELS.includes(level)) throw new Error('Vælg let, mellem eller svær.');
+    if (!LEVELS.includes(level)) throw new Error(t('Vælg let, mellem eller svær.'));
     return { id, kind, level };
   }
   if (kind === 'quote') {
@@ -114,21 +121,21 @@ export function buildJob(kind, fields = {}, id = makeId()) {
   }
   if (kind === 'news') {
     const sources = newsSourceList(fields.source);
-    if (sources === null) throw new Error('Ukendt nyhedskilde.');
+    if (sources === null) throw new Error(t('Ukendt nyhedskilde.'));
     return sources.length ? { id, kind, source: sources.join(',') } : { id, kind };
   }
   if (kind === 'morning') return { id, kind };
   if (kind === 'config') {
     const key = String(fields.key ?? '');
     const value = String(fields.value ?? '').trim();
-    if (!REMOTE_SETTINGS.includes(key)) throw new Error('Den indstilling kan ikke ændres herfra.');
-    if (key === 'morning-time' && !validMorningTime(value)) throw new Error('Skriv tiden som TT:MM, fx 07:00.');
+    if (!REMOTE_SETTINGS.includes(key)) throw new Error(t('Den indstilling kan ikke ændres herfra.'));
+    if (key === 'morning-time' && !validMorningTime(value)) throw new Error(t('Skriv tiden som TT:MM, fx 07:00.'));
     if (key === 'morning-parts' && parseMorningParts(value) === null) {
-      throw new Error('Vælg citat og nyheder frit, og højst én opgave.');
+      throw new Error(t('Vælg citat og nyheder frit, og højst én opgave.'));
     }
     if (key === 'news-sources') {
       const list = newsSourceList(value);
-      if (!list || list.length === 0) throw new Error('Vælg mindst én nyhedskilde.');
+      if (!list || list.length === 0) throw new Error(t('Vælg mindst én nyhedskilde.'));
     }
     return { id, kind, key, value };
   }
@@ -138,51 +145,52 @@ export function buildJob(kind, fields = {}, id = makeId()) {
       try {
         doc = JSON.parse(doc);
       } catch (err) {
-        throw new Error(`Dokumentet er ikke gyldig JSON: ${err.message}`);
+        throw new Error(t('Dokumentet er ikke gyldig JSON: {error}', { error: err.message }));
       }
     }
     if (!doc || typeof doc !== 'object' || doc.v !== 1 || !Array.isArray(doc.blocks)) {
       throw new Error('Et dokument skal se sådan ud: {"v":1,"blocks":[...]}');
     }
-    if (doc.blocks.length === 0) throw new Error('Dokumentet har ingen blokke.');
-    if (utf8Length(JSON.stringify(doc)) > MAX_DOC_BYTES) throw new Error('Dokumentet er for stort (højst 64 KB).');
+    if (doc.blocks.length === 0) throw new Error(t('Dokumentet har ingen blokke.'));
+    if (utf8Length(JSON.stringify(doc)) > MAX_DOC_BYTES) throw new Error(t('Dokumentet er for stort (højst 64 KB).'));
     return { id, kind, doc };
   }
   if (kind === 'tool') {
-    if (!TOOL_ID.test(fields.tool ?? '')) throw new Error('Ukendt værktøj.');
+    if (!TOOL_ID.test(fields.tool ?? '')) throw new Error(t('Ukendt værktøj.'));
     const values = fields.values ?? {};
     return Object.keys(values).length ? { id, kind, tool: fields.tool, values } : { id, kind, tool: fields.tool };
   }
   if (kind === 'tool-save') {
     const tool = typeof fields.tool === 'string' ? parseToolText(fields.tool) : fields.tool;
-    if (!tool || tool.tool !== 1 || !TOOL_ID.test(tool.id ?? '')) throw new Error('Værktøjet mangler "tool": 1 og et gyldigt "id".');
-    if (utf8Length(JSON.stringify(tool)) > 16384) throw new Error('Værktøjet er for stort (højst 16 KB).');
+    if (!tool || tool.tool !== 1 || !TOOL_ID.test(tool.id ?? '')) throw new Error(t('Værktøjet mangler "tool": 1 og et gyldigt "id".'));
+    if (utf8Length(JSON.stringify(tool)) > 16384) throw new Error(t('Værktøjet er for stort (højst 16 KB).'));
     return { id, kind, tool };
   }
   if (kind === 'tool-delete') {
-    if (!TOOL_ID.test(fields.tool ?? '')) throw new Error('Ukendt værktøj.');
+    if (!TOOL_ID.test(fields.tool ?? '')) throw new Error(t('Ukendt værktøj.'));
     return { id, kind, tool: fields.tool };
   }
   if (kind === 'schedule-save') {
     const sch = fields.schedule;
-    if (!sch || sch.schedule !== 1 || !SCHEDULE_ID.test(sch.id ?? '')) throw new Error('Planen mangler et gyldigt id.');
-    if (!validMorningTime(sch.time) || sch.time === 'off') throw new Error('Skriv tiden som TT:MM, fx 07:00.');
+    if (!sch || sch.schedule !== 1 || !SCHEDULE_ID.test(sch.id ?? '')) throw new Error(t('Planen mangler et gyldigt id.'));
+    if (!validMorningTime(sch.time) || sch.time === 'off') throw new Error(t('Skriv tiden som TT:MM, fx 07:00.'));
     if (Array.isArray(sch.days) && (sch.days.length === 0 || sch.days.some((d) => !DAYS.includes(d)))) {
-      throw new Error('Vælg mindst én dag.');
+      throw new Error(t('Vælg mindst én dag.'));
     }
-    if (!sch.job || typeof sch.job.kind !== 'string') throw new Error('Planen mangler hvad der skal printes.');
+    if (!sch.job || typeof sch.job.kind !== 'string') throw new Error(t('Planen mangler hvad der skal printes.'));
     return { id, kind, schedule: sch };
   }
   if (kind === 'schedule-delete') {
-    if (!SCHEDULE_ID.test(fields.schedule ?? '')) throw new Error('Ukendt plan.');
+    if (!SCHEDULE_ID.test(fields.schedule ?? '')) throw new Error(t('Ukendt plan.'));
     return { id, kind, schedule: fields.schedule };
   }
   if (kind === 'update') return { id, kind, action: fields.action === 'install' ? 'install' : 'check' };
   if (kind === 'status') return { kind };
-  throw new Error(`Ukendt opgave: ${kind}`);
+  throw new Error(t('Ukendt opgave: {kind}', { kind }));
 }
 
 const LEVEL_WORDS = { easy: 'let', medium: 'mellem', hard: 'svær' };
+export const levelWord = (level) => (LEVEL_WORDS[level] ? t(LEVEL_WORDS[level]) : level);
 export const NEWS_NAMES = { dr: 'DR', politiken: 'Politiken', berlingske: 'Berlingske', bbc: 'BBC' };
 const SETTING_WORDS = { 'morning-time': 'Morgenavis, tid', 'morning-parts': 'Morgenavis, indhold', 'news-sources': 'Nyhedskilder' };
 
@@ -228,46 +236,46 @@ const PART_WORDS = { quote: 'citat', news: 'nyheder', sudoku: 'sudoku', crosswor
 export function describeMorningParts(value) {
   const p = parseMorningParts(value);
   if (!p) return '';
-  const words = [p.quote && 'quote', p.news && 'news', p.puzzle].filter(Boolean).map((k) => PART_WORDS[k]);
-  return words.length > 1 ? `${words.slice(0, -1).join(', ')} og ${words.at(-1)}` : words[0];
+  const words = [p.quote && 'quote', p.news && 'news', p.puzzle].filter(Boolean).map((k) => t(PART_WORDS[k]));
+  return joinWords(words);
 }
 
 // Short receipt-style description of a job, for the log.
 export function describeJob(job) {
-  if (job.kind === 'monster') return job.name ? `Monster: ${job.name}` : 'Monster';
+  if (job.kind === 'monster') return job.name ? t('Monster: {name}', { name: job.name }) : t('Monster');
   if (job.kind === 'sudoku') {
-    return `Sudoku, ${LEVEL_WORDS[job.level] ?? job.level}`;
+    return t('Sudoku, {level}', { level: levelWord(job.level) });
   }
   if (job.kind === 'chess') {
-    if (job.source === 'lichess') return 'Skak, Lichess';
-    return `Skak, ${LEVEL_WORDS[job.level] ?? job.level}`;
+    if (job.source === 'lichess') return t('Skak, Lichess');
+    return t('Skak, {level}', { level: levelWord(job.level) });
   }
-  if (job.kind === 'crossword') return `Krydsord, ${LEVEL_WORDS[job.level] ?? job.level}`;
-  if (job.kind === 'quote') return job.lang === 'en' ? 'Citat, engelsk' : job.lang === 'da' ? 'Citat, dansk' : 'Citat';
+  if (job.kind === 'crossword') return t('Krydsord, {level}', { level: levelWord(job.level) });
+  if (job.kind === 'quote') return job.lang === 'en' ? t('Citat, engelsk') : job.lang === 'da' ? t('Citat, dansk') : t('Citat');
   if (job.kind === 'news') {
-    return job.source ? `Nyheder: ${job.source.split(',').map((s) => NEWS_NAMES[s] ?? s).join(', ')}` : 'Nyheder';
+    return job.source ? t('Nyheder: {sources}', { sources: job.source.split(',').map((s) => NEWS_NAMES[s] ?? s).join(', ') }) : t('Nyheder');
   }
-  if (job.kind === 'morning') return 'Morgenavis';
+  if (job.kind === 'morning') return t('Morgenavis');
   if (job.kind === 'config') {
     let value = job.value;
     if (job.key === 'morning-parts') value = describeMorningParts(value) || value;
     if (job.key === 'news-sources') value = value.split(',').map((v) => NEWS_NAMES[v] ?? v).join(', ');
-    if (job.key === 'morning-time' && value === 'off') value = 'fra';
-    return `${SETTING_WORDS[job.key] ?? job.key}: ${value}`;
+    if (job.key === 'morning-time' && value === 'off') value = t('fra');
+    return `${SETTING_WORDS[job.key] ? t(SETTING_WORDS[job.key]) : job.key}: ${value}`;
   }
   if (job.kind === 'doc') {
     const title = job.doc?.blocks?.find((b) => b?.t === 'title')?.text;
-    return title ? `Dokument: ${title.length > 16 ? `${title.slice(0, 15)}…` : title}` : 'Dokument';
+    return title ? t('Dokument: {title}', { title: title.length > 16 ? `${title.slice(0, 15)}…` : title }) : t('Dokument');
   }
-  if (job.kind === 'tool') return job.title ?? `Værktøj: ${job.tool}`;
-  if (job.kind === 'tool-save') return `Gem værktøj: ${job.tool?.title ?? job.tool?.id ?? ''}`;
-  if (job.kind === 'tool-delete') return `Slet værktøj: ${job.tool}`;
-  if (job.kind === 'schedule-save') return `Gem plan: ${job.schedule?.title || job.schedule?.id}`;
-  if (job.kind === 'schedule-delete') return `Slet plan: ${job.schedule}`;
-  if (job.kind === 'update') return job.action === 'install' ? 'Opdater firmware' : 'Søg efter firmware';
+  if (job.kind === 'tool') return job.title ?? t('Værktøj: {tool}', { tool: job.tool });
+  if (job.kind === 'tool-save') return t('Gem værktøj: {tool}', { tool: job.tool?.title ?? job.tool?.id ?? '' });
+  if (job.kind === 'tool-delete') return t('Slet værktøj: {tool}', { tool: job.tool });
+  if (job.kind === 'schedule-save') return t('Gem plan: {schedule}', { schedule: job.schedule?.title || job.schedule?.id });
+  if (job.kind === 'schedule-delete') return t('Slet plan: {schedule}', { schedule: job.schedule });
+  if (job.kind === 'update') return job.action === 'install' ? t('Opdater firmware') : t('Søg efter firmware');
   if (job.kind === 'text') {
     const first = job.text.split('\n')[0];
-    return `Besked: ${first.length > 18 ? `${first.slice(0, 17)}…` : first}`;
+    return t('Besked: {text}', { text: first.length > 18 ? `${first.slice(0, 17)}…` : first });
   }
   return job.kind;
 }
@@ -287,12 +295,12 @@ export function parseJson(payload) {
 export function readResult(result) {
   if (!result || typeof result !== 'object') return null;
   if (result.kind === 'update') return readUpdateResult(result);
-  if (result.problem === 'queued') return { final: false, ok: true, text: 'I kø' };
-  if (result.ok && result.problem === 'printed') return { final: true, ok: true, text: 'Printet' };
-  if (result.ok && result.problem === 'saved') return { final: true, ok: true, text: 'Gemt' };
+  if (result.problem === 'queued') return { final: false, ok: true, text: t('I kø') };
+  if (result.ok && result.problem === 'printed') return { final: true, ok: true, text: t('Printet') };
+  if (result.ok && result.problem === 'saved') return { final: true, ok: true, text: t('Gemt') };
   // A refused tool, schedule or document says why in "detail" (English, from the printer's check).
   const text = result.problem === 'rejected' && result.message && result.detail
-    ? `${result.message} (${result.detail})` : result.message || result.detail || 'Kunne ikke printe.';
+    ? `${t(result.message)} (${result.detail})` : t(result.message || result.detail || t('Kunne ikke printe.'));
   return { final: true, ok: false, text };
 }
 
@@ -302,17 +310,23 @@ export function readResult(result) {
 export function readUpdateResult(r) {
   const detail = typeof r.detail === 'string' ? r.detail : '';
   switch (r.problem) {
-    case 'checking': return { final: false, ok: true, text: 'Søger…' };
-    case 'downloading': return { final: false, ok: true, text: /%/.test(detail) ? `Henter… ${detail}` : 'Henter…' };
+    case 'checking': return { final: false, ok: true, text: t('Søger…') };
+    case 'downloading': return { final: false, ok: true, text: /%/.test(detail) ? t('Henter… {progress}', { progress: detail }) : t('Henter…') };
     case 'retrying': {
-      const attempt = /forsøg \d+ af \d+/.exec(detail);
-      return { final: false, ok: true, text: attempt ? `Henter igen, ${attempt[0]}` : 'Henter igen…' };
+      const attempt = /forsøg (\d+) af (\d+)/.exec(detail);
+      return {
+        final: false,
+        ok: true,
+        text: attempt
+          ? t('Henter igen, {attempt}', { attempt: t('forsøg {n} af {total}', { n: attempt[1], total: attempt[2] }) })
+          : t('Henter igen…'),
+      };
     }
-    case 'restarting': return { final: true, ok: true, text: 'Installeret, genstarter' };
-    case 'available': return { final: true, ok: true, text: `Ny version: ${detail}` };
-    case 'up_to_date': return { final: true, ok: true, text: 'Har den nyeste' };
-    case 'updated': return { final: true, ok: true, text: `Opdateret til ${detail}` };
-    default: return { final: true, ok: false, text: r.message || detail || 'Opdateringen mislykkedes.' };
+    case 'restarting': return { final: true, ok: true, text: t('Installeret, genstarter') };
+    case 'available': return { final: true, ok: true, text: t('Ny version: {version}', { version: detail }) };
+    case 'up_to_date': return { final: true, ok: true, text: t('Har den nyeste') };
+    case 'updated': return { final: true, ok: true, text: t('Opdateret til {version}', { version: detail }) };
+    default: return { final: true, ok: false, text: t(r.message || detail || t('Opdateringen mislykkedes.')) };
   }
 }
 
@@ -322,14 +336,17 @@ export function updateView(status) {
   const running = String(status.version ?? '–');
   if (['downloading', 'verifying', 'restarting'].includes(status.update)) {
     const p = Number.isInteger(status.update_progress) && status.update_progress >= 0 ? ` ${status.update_progress} %` : '';
-    const to = status.latest ? ` til ${status.latest}` : '';
-    return { text: `Printeren opdaterer fra ${running}${to} …${p}`, canCheck: false, offer: '' };
+    const text = status.latest
+      ? t('Printeren opdaterer fra {running} til {latest} …{progress}', { running, latest: status.latest, progress: p })
+      : t('Printeren opdaterer fra {running} …{progress}', { running, progress: p });
+    return { text, canCheck: false, offer: '' };
   }
   if (status.update_available && status.latest) {
-    return { text: `Printeren kører ${running}. Version ${status.latest} er klar.`, canCheck: true, offer: status.latest };
+    return { text: t('Printeren kører {running}. Version {latest} er klar.', { running, latest: status.latest }), canCheck: true, offer: status.latest };
   }
-  const newest = status.latest && status.latest === running ? ', den nyeste' : '';
-  return { text: `Printeren kører ${running}${newest}.`, canCheck: true, offer: '' };
+  const text = status.latest && status.latest === running
+    ? t('Printeren kører {running}, den nyeste.', { running }) : t('Printeren kører {running}.', { running });
+  return { text, canCheck: true, offer: '' };
 }
 
 // Results are lost while the printer's MQTT link is down, so an install is
@@ -339,20 +356,20 @@ export function updateView(status) {
 export function updateEndFromStatus(started, startVersion, status) {
   if (!started || !status || status.online !== true) return null;
   if (status.version && startVersion && status.version !== startVersion) {
-    return { final: true, ok: true, text: `Opdateret til ${status.version}` };
+    return { final: true, ok: true, text: t('Opdateret til {version}', { version: status.version }) };
   }
   if (status.update === 'idle' && status.update_error) {
-    return { final: true, ok: false, text: `Opdateringen mislykkedes (${status.update_error})` };
+    return { final: true, ok: false, text: t('Opdateringen mislykkedes ({error})', { error: status.update_error }) };
   }
   return null;
 }
 
 export function signalWord(rssi) {
   if (typeof rssi !== 'number' || rssi === 0) return '–';
-  if (rssi >= -60) return 'stærkt';
-  if (rssi >= -72) return 'godt';
-  if (rssi >= -82) return 'svagt';
-  return 'meget svagt';
+  if (rssi >= -60) return t('stærkt');
+  if (rssi >= -72) return t('godt');
+  if (rssi >= -82) return t('svagt');
+  return t('meget svagt');
 }
 
 export function formatUptime(seconds) {
@@ -360,8 +377,8 @@ export function formatUptime(seconds) {
   const d = Math.floor(seconds / 86400);
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  if (d > 0) return `${d} d ${h} t`;
-  if (h > 0) return `${h} t ${m} min`;
+  if (d > 0) return t('{d} d {h} t', { d, h });
+  if (h > 0) return t('{h} t {m} min', { h, m });
   return `${m} min`;
 }
 
@@ -380,11 +397,11 @@ const PROBLEM_WORDS = {
 export function statusLines(status) {
   if (!status || status.online !== true) return [];
   return [
-    ['Printer', PROBLEM_WORDS[status.printer] ?? 'fejl'],
-    ['Papir', status.paper_low ? 'snart tomt' : 'ok'],
-    ['Printet', String(status.printed ?? 0)],
+    [t('Printer'), t(PROBLEM_WORDS[status.printer] ?? 'fejl')],
+    [t('Papir'), status.paper_low ? t('snart tomt') : 'ok'],
+    [t('Printet'), String(status.printed ?? 0)],
     ['Wi-Fi', signalWord(status.rssi)],
-    ['Tændt i', formatUptime(status.uptime_s)],
+    [t('Tændt i'), formatUptime(status.uptime_s)],
     ['Firmware', String(status.version ?? '–')],
   ];
 }
@@ -393,42 +410,42 @@ export function statusLines(status) {
 //   connection: 'idle' | 'connecting' | 'connected' | 'error'
 export function printerView(connection, status, { busy = false, updating = false, error = '' } = {}) {
   if (connection === 'idle') {
-    return { led: 'off', title: 'Ikke forbundet', detail: 'Udfyld Forbindelse i menuen.', canPrint: false };
+    return { led: 'off', title: t('Ikke forbundet'), detail: t('Udfyld Forbindelse i menuen.'), canPrint: false };
   }
   if (connection === 'error') {
-    return { led: 'problem', title: 'Ingen forbindelse', detail: error || 'Kunne ikke nå printeren.', canPrint: false };
+    return { led: 'problem', title: t('Ingen forbindelse'), detail: error || t('Kunne ikke nå printeren.'), canPrint: false };
   }
   if (connection === 'connecting') {
-    return { led: 'joining', title: 'Forbinder…', detail: '', canPrint: false };
+    return { led: 'joining', title: t('Forbinder…'), detail: '', canPrint: false };
   }
   if (!status) {
-    return { led: 'joining', title: 'Venter på printeren…', detail: '', canPrint: false };
+    return { led: 'joining', title: t('Venter på printeren…'), detail: '', canPrint: false };
   }
   if (status.online !== true) {
-    return { led: 'off', title: 'Printeren er offline', detail: 'Den er slukket eller uden internet.', canPrint: false };
+    return { led: 'off', title: t('Printeren er offline'), detail: t('Den er slukket eller uden internet.'), canPrint: false };
   }
   if (updating || ['downloading', 'verifying', 'restarting'].includes(status.update)) {
-    return { led: 'updating', title: 'Opdaterer firmware…', detail: 'Printeren genstarter om lidt.', canPrint: false };
+    return { led: 'updating', title: t('Opdaterer firmware…'), detail: t('Printeren genstarter om lidt.'), canPrint: false };
   }
   if (status.printer && status.printer !== 'ok') {
-    return { led: 'problem', title: 'Printeren kan ikke printe', detail: status.printer_message || status.printer, canPrint: true };
+    return { led: 'problem', title: t('Printeren kan ikke printe'), detail: t(status.printer_message || status.printer), canPrint: true };
   }
   if (busy || (status.queued ?? 0) > 0) {
-    return { led: 'printing', title: 'Printer…', detail: '', canPrint: true };
+    return { led: 'printing', title: t('Printer…'), detail: '', canPrint: true };
   }
-  return { led: 'ready', title: 'Klar', detail: status.paper_low ? 'Papiret er ved at slippe op.' : '', canPrint: true };
+  return { led: 'ready', title: t('Klar'), detail: status.paper_low ? t('Papiret er ved at slippe op.') : '', canPrint: true };
 }
 
 // Danish text for an MQTT connection error.
 export function connectionError(err) {
   const msg = String(err?.message ?? err ?? '');
   if (/not authori[sz]ed|bad user ?name|password|code 4|code 5|135|134/i.test(msg)) {
-    return 'Forkert brugernavn eller adgangskode.';
+    return t('Forkert brugernavn eller adgangskode.');
   }
   if (/getaddrinfo|ENOTFOUND|websocket|network|timeout/i.test(msg)) {
-    return 'Kan ikke nå broker-adressen. Tjek adressen og internetforbindelsen.';
+    return t('Kan ikke nå broker-adressen. Tjek adressen og internetforbindelsen.');
   }
-  return msg || 'Ukendt fejl.';
+  return msg || t('Ukendt fejl.');
 }
 
 // Settings from the page address: #host=…&user=…&prefix=… (never a password),

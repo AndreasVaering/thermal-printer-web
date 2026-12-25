@@ -132,6 +132,17 @@ a { color: inherit; text-underline-offset: 0.2em; }
 }
 .nav-system a { border-radius: 6px; }
 
+/* Language: a quiet line at the foot of the shelf. */
+.language {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 1.5rem 0.75rem 0;
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+.language select { width: auto; padding: 0.25rem 0.5rem; font-size: 0.875rem; }
+
 /* ---- The page in the middle ------------------------------------------------- */
 
 .workspace {

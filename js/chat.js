@@ -8,6 +8,8 @@
 import { parseToolText } from './lib.js';
 import { h } from './views.js';
 
+import { LANGUAGES, language, t } from './i18n.js';
+
 const STORE_KEY = 'thermal-printer-web.claude';
 const API_URL = 'https://api.anthropic.com/v1/messages';
 export const MODELS = [
@@ -52,15 +54,16 @@ async function loadSpecs() {
   return specs;
 }
 
-export function systemPrompt({ tool, printdoc }, { tools = [], editing = null } = {}) {
-  const list = tools.length ? tools.map((t) => `- ${t.id}: ${t.title}`).join('\n') : '(none yet)';
+export function systemPrompt({ tool, printdoc }, { tools = [], editing = null, lang = 'da' } = {}) {
+  const pageLanguage = LANGUAGES.find((l) => l.code === lang)?.name ?? 'Dansk';
+  const list = tools.length ? tools.map((x) => `- ${x.id}: ${x.title}`).join('\n') : '(none yet)';
   return `You help the owner of a small Wi-Fi thermal printer make their own "tools". The printer prints on 58 mm paper, 384 dots wide, black only. A tool is a small form plus a job template in the tool/1 format below; the website draws the form, and the printer fills the values into the template when it prints. Tools are saved on the printer and can be put on a schedule.
 
 How to work:
-- Reply in the language the user writes in (usually Danish). Keep replies short and friendly; the user is not a programmer, so don't show JSON unless they ask.
+- Reply in the language the user writes in; the website is shown in ${pageLanguage}, so use that when in doubt. Keep replies short and friendly; the user is not a programmer, so don't show JSON unless they ask.
 - When you have a tool ready, or a change to one, call propose_tool with the complete definition. The website checks it with the printer's own code. If it's refused, you get the reason: fix it and call propose_tool again. When it's accepted, the user sees a preview on the printer's paper and decides whether to save it.
 - Ask a short question first only if the request is really unclear; otherwise make a sensible first version and offer to adjust it.
-- Labels, titles and printed text in the user's language. Ids: lowercase a-z, 0-9 and -, short (like "indkob"). To change an existing tool, keep its id.
+- Labels, titles and printed text in the user's language (the printer's own fonts print Latin-1: æøå, é, ü and so on). Ids: lowercase a-z, 0-9 and -, short (like "indkob"). To change an existing tool, keep its id.
 - Prefer "doc" jobs (printdoc/1) for custom layouts. Make fields only for what the user will want to change each time; fixed things go straight into the template. Give fields good defaults: the preview shows the defaults.
 - Paper is narrow: 32 characters per line in the normal text size. Titles should be short. Use "check" blocks for checklists, "columns" for two-column lists, "grid" for tables, "qr" for links.
 - The printer fills in {date}, {time}, {weekday} and {year} when it prints (single braces). {{name}} (double braces) is a field.
@@ -115,7 +118,7 @@ async function callClaude(settings, system, messages) {
       }),
     });
   } catch {
-    throw new ChatError('Kunne ikke nå Claude. Er du på nettet?');
+    throw new ChatError(t('Kunne ikke nå Claude. Er du på nettet?'));
   }
   let body = null;
   try {
@@ -125,12 +128,12 @@ async function callClaude(settings, system, messages) {
   }
   if (res.ok && body) return body;
   const detail = body?.error?.message ?? '';
-  if (res.status === 401) throw new ChatError('API-nøglen virker ikke. Tjek den under indstillingerne herunder.');
-  if (res.status === 403) throw new ChatError(`Nøglen må ikke bruge den model. ${detail}`);
-  if (res.status === 404) throw new ChatError(`Modellen findes ikke. Vælg en anden. ${detail}`);
-  if (res.status === 429) throw new ChatError('For mange forespørgsler lige nu. Vent et øjeblik.');
-  if (res.status === 529 || res.status >= 500) throw new ChatError('Claude er overbelastet lige nu. Prøv igen om lidt.');
-  throw new ChatError(`Claude svarede med en fejl (${res.status}). ${detail}`);
+  if (res.status === 401) throw new ChatError(t('API-nøglen virker ikke. Tjek den under indstillingerne herunder.'));
+  if (res.status === 403) throw new ChatError(`${t('Nøglen må ikke bruge den model.')} ${detail}`);
+  if (res.status === 404) throw new ChatError(`${t('Modellen findes ikke. Vælg en anden.')} ${detail}`);
+  if (res.status === 429) throw new ChatError(t('For mange forespørgsler lige nu. Vent et øjeblik.'));
+  if (res.status === 529 || res.status >= 500) throw new ChatError(t('Claude er overbelastet lige nu. Prøv igen om lidt.'));
+  throw new ChatError(`${t('Claude svarede med en fejl ({status}).', { status: res.status })} ${detail}`);
 }
 
 // ---- The page -----------------------------------------------------------------------
@@ -156,32 +159,32 @@ function renderText(text) {
 
 export function chatView(ctx, editId = '') {
   let settings = loadClaudeSettings();
-  const editing = editId ? ctx.userTools().find((t) => t.id === editId) ?? null : null;
+  const editing = editId ? ctx.userTools().find((x) => x.id === editId) ?? null : null;
   if (editing && conversation.editing?.id !== editing.id) conversation = { messages: [], items: [], editing };
   if (!editing && conversation.editing) conversation = { messages: [], items: [], editing: null };
 
   const log = h('div', { class: 'chat-log', 'aria-live': 'polite' });
   const input = h('textarea', { rows: 3, class: 'chat-input', id: 'chat-input',
-    placeholder: editing ? `Fx "Tilføj et felt til butik"` : 'Fx "En huskeseddel til børnene med dagens ret og hvem der rydder op"' });
-  const send = h('button', { type: 'submit', class: 'print', text: 'Send' });
+    placeholder: editing ? t('Fx "Tilføj et felt til butik"') : t('Fx "En huskeseddel til børnene med dagens ret og hvem der rydder op"') });
+  const send = h('button', { type: 'submit', class: 'print', text: t('Send') });
   const error = h('p', { class: 'form-error', role: 'alert' });
   let busy = false;
 
   const card = (item) => {
     const def = item.tool;
-    const saveBtn = h('button', { type: 'button', class: 'print', text: 'Gem på printeren', 'data-print': '', onclick: () => {
+    const saveBtn = h('button', { type: 'button', class: 'print', text: t('Gem på printeren'), 'data-print': '', onclick: () => {
       const err = ctx.send('tool-save', { tool: def });
       if (err) error.textContent = err;
       else ctx.afterSave(def.id);
     } });
     return h('div', { class: 'tool-card' },
       h('p', { class: 'tool-card-title' }, h('strong', { text: def.title }),
-        ctx.userTools().some((t) => t.id === def.id) ? h('span', { class: 'quiet-text', text: ' (erstatter din nuværende)' }) : null),
+        ctx.userTools().some((x) => x.id === def.id) ? h('span', { class: 'quiet-text', text: t(' (erstatter din nuværende)') }) : null),
       def.summary ? h('p', { class: 'quiet-text', text: def.summary }) : null,
       item.note ? h('p', { text: item.note }) : null,
       h('div', { class: 'actions' }, saveBtn,
-        h('button', { type: 'button', class: 'quiet', text: 'Vis på papiret', onclick: () => ctx.previewDraft(JSON.stringify(def)) }),
-        h('button', { type: 'button', class: 'quiet', text: 'Åbn i editoren', onclick: () => ctx.openDraft(JSON.stringify(def, null, 2)) })));
+        h('button', { type: 'button', class: 'quiet', text: t('Vis på papiret'), onclick: () => ctx.previewDraft(JSON.stringify(def)) }),
+        h('button', { type: 'button', class: 'quiet', text: t('Åbn i editoren'), onclick: () => ctx.openDraft(JSON.stringify(def, null, 2)) })));
   };
 
   const draw = () => {
@@ -192,13 +195,13 @@ export function chatView(ctx, editId = '') {
       if (item.type === 'fixing') return h('p', { class: 'msg-note', text: item.text });
       return null;
     }).filter(Boolean);
-    if (busy) nodes.push(h('p', { class: 'msg-note thinking', text: 'Claude tænker…' }));
+    if (busy) nodes.push(h('p', { class: 'msg-note thinking', text: t('Claude tænker…') }));
     if (!nodes.length) {
       nodes.push(h('div', { class: 'chat-empty' },
-        h('p', { text: editing ? `Fortæl, hvad der skal ændres i "${editing.title}".`
-          : 'Beskriv det værktøj, du gerne vil have. Claude laver det, og du ser det på papiret, før du gemmer.' }),
-        h('ul', {}, (editing ? ['Gør titlen større', 'Tilføj et felt til en note', 'Lav listen i to kolonner']
-          : ['En indkøbsseddel med mine faste varer', 'Ugens madplan med en linje pr. dag', 'Et lykkehjul-lod med en tilfældig opgave til børnene'])
+        h('p', { text: editing ? t('Fortæl, hvad der skal ændres i "{title}".', { title: editing.title })
+          : t('Beskriv det værktøj, du gerne vil have. Claude laver det, og du ser det på papiret, før du gemmer.') }),
+        h('ul', {}, (editing ? [t('Gør titlen større'), t('Tilføj et felt til en note'), t('Lav listen i to kolonner')]
+          : [t('En indkøbsseddel med mine faste varer'), t('Ugens madplan med en linje pr. dag'), t('Et lykkehjul-lod med en tilfældig opgave til børnene')])
           .map((s) => h('li', {}, h('button', { type: 'button', class: 'suggestion', text: s, onclick: () => { input.value = s; input.focus(); } }))))));
     }
     log.replaceChildren(...nodes);
@@ -207,7 +210,7 @@ export function chatView(ctx, editId = '') {
 
   async function run() {
     const s = await loadSpecs();
-    const system = systemPrompt(s, { tools: ctx.userTools(), editing });
+    const system = systemPrompt(s, { tools: ctx.userTools(), editing, lang: language() });
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const reply = await callClaude(settings, system, conversation.messages);
       conversation.messages.push({ role: 'assistant', content: reply.content });
@@ -229,7 +232,7 @@ export function chatView(ctx, editId = '') {
           if (why) problem = why;
         }
         if (problem) {
-          conversation.items.push({ type: 'fixing', text: 'Claude retter en fejl i forslaget…' });
+          conversation.items.push({ type: 'fixing', text: t('Claude retter en fejl i forslaget…') });
           results.push({ type: 'tool_result', tool_use_id: block.id, is_error: true,
             content: `The printer would refuse this tool: ${problem}. Fix it and call propose_tool again.` });
         } else {
@@ -248,7 +251,7 @@ export function chatView(ctx, editId = '') {
   }
 
   const form = h('form', { class: 'chat-form', novalidate: true }, input, h('div', { class: 'actions' }, send,
-    h('button', { type: 'button', class: 'quiet', text: 'Ny samtale', onclick: () => {
+    h('button', { type: 'button', class: 'quiet', text: t('Ny samtale'), onclick: () => {
       conversation = { messages: [], items: [], editing };
       error.textContent = '';
       draw();
@@ -269,7 +272,7 @@ export function chatView(ctx, editId = '') {
     try {
       await run();
     } catch (err) {
-      error.textContent = err instanceof ChatError ? err.message : `Noget gik galt: ${err.message}`;
+      error.textContent = err instanceof ChatError ? err.message : t('Noget gik galt: {error}', { error: err.message });
       // Leave the conversation valid: take back the message the API never answered.
       const last = conversation.messages.at(-1);
       if (last?.role === 'user' && last.content.at(-1)?.type === 'text' && last.content.at(-1).text === text) {
@@ -291,18 +294,18 @@ export function chatView(ctx, editId = '') {
   // Key and model: asked for once, changeable below the chat.
   const keyInput = h('input', { type: 'password', id: 'claude-key', autocomplete: 'off', spellcheck: false,
     placeholder: 'sk-ant-…', value: settings.key });
-  const model = h('select', { id: 'claude-model' }, MODELS.map((m) => h('option', { value: m.id, text: m.label, selected: m.id === settings.model })));
+  const model = h('select', { id: 'claude-model' }, MODELS.map((m) => h('option', { value: m.id, text: t(m.label), selected: m.id === settings.model })));
   const remember = h('input', { type: 'checkbox', checked: settings.remember });
   const setupError = h('p', { class: 'form-error', role: 'alert' });
   const setup = h('form', { class: 'tool-form chat-setup', novalidate: true },
-    h('div', { class: 'field' }, h('label', { for: 'claude-key', text: 'Din Anthropic API-nøgle' }), keyInput,
-      h('p', { class: 'hint' }, 'Lav en på ', h('a', { href: 'https://console.anthropic.com/settings/keys', target: '_blank', rel: 'noopener', text: 'console.anthropic.com' }),
-        '. Nøglen bliver i denne browser og sendes kun til Anthropic, sammen med det du skriver og formatbeskrivelsen. Det koster lidt pr. besked på din konto.')),
-    h('div', { class: 'field' }, h('label', { for: 'claude-model', text: 'Model' }), model),
-    h('label', { class: 'choice' }, remember, h('span', { text: 'Husk nøglen på denne enhed' })),
+    h('div', { class: 'field' }, h('label', { for: 'claude-key', text: t('Din Anthropic API-nøgle') }), keyInput,
+      h('p', { class: 'hint' }, t('Lav en på '), h('a', { href: 'https://console.anthropic.com/settings/keys', target: '_blank', rel: 'noopener', text: 'console.anthropic.com' }),
+        t('. Nøglen bliver i denne browser og sendes kun til Anthropic, sammen med det du skriver og formatbeskrivelsen. Det koster lidt pr. besked på din konto.'))),
+    h('div', { class: 'field' }, h('label', { for: 'claude-model', text: t('Model') }), model),
+    h('label', { class: 'choice' }, remember, h('span', { text: t('Husk nøglen på denne enhed') })),
     setupError,
-    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'print', text: 'Gem' }),
-      h('button', { type: 'button', class: 'quiet', text: 'Glem nøglen', onclick: () => {
+    h('div', { class: 'actions' }, h('button', { type: 'submit', class: 'print', text: t('Gem') }),
+      h('button', { type: 'button', class: 'quiet', text: t('Glem nøglen'), onclick: () => {
         settings = { key: '', model: model.value, remember: false };
         saveClaudeSettings(settings);
         keyInput.value = '';
@@ -311,7 +314,7 @@ export function chatView(ctx, editId = '') {
   setup.addEventListener('submit', (e) => {
     e.preventDefault();
     const key = keyInput.value.trim();
-    if (!/^sk-ant-[\w-]{10,}$/.test(key)) { setupError.textContent = 'Det ligner ikke en Anthropic API-nøgle (sk-ant-…).'; return; }
+    if (!/^sk-ant-[\w-]{10,}$/.test(key)) { setupError.textContent = t('Det ligner ikke en Anthropic API-nøgle (sk-ant-…).'); return; }
     settings = { key, model: model.value, remember: remember.checked };
     saveClaudeSettings(settings);
     setupError.textContent = '';
@@ -319,7 +322,7 @@ export function chatView(ctx, editId = '') {
   });
 
   const body = h('div');
-  const settingsBox = h('details', { class: 'chat-settings' }, h('summary', { text: 'Nøgle og model' }));
+  const settingsBox = h('details', { class: 'chat-settings' }, h('summary', { text: t('Nøgle og model') }));
   const layout = () => {
     if (!settings.key) {
       body.replaceChildren(setup);
@@ -334,11 +337,11 @@ export function chatView(ctx, editId = '') {
   return {
     el: h('section', { class: 'view chat' },
       h('header', { class: 'view-head' },
-        h('h1', { text: editing ? `Ret ${editing.title}` : 'Lav med Claude' }),
-        h('p', { class: 'lede', text: editing ? 'Claude retter værktøjet, og du ser resultatet på papiret.'
-          : 'Beskriv et værktøj med dine egne ord. Claude bygger det, printerens egen kontrol tjekker det, og du ser det på papiret.' })),
+        h('h1', { text: editing ? t('Ret {title}', { title: editing.title }) : t('Lav med Claude') }),
+        h('p', { class: 'lede', text: editing ? t('Claude retter værktøjet, og du ser resultatet på papiret.')
+          : t('Beskriv et værktøj med dine egne ord. Claude bygger det, printerens egen kontrol tjekker det, og du ser det på papiret.') })),
       body),
-    title: editing ? `Ret ${editing.title}` : 'Lav med Claude',
+    title: editing ? t('Ret {title}', { title: editing.title }) : t('Lav med Claude'),
     shown() {
       const last = [...conversation.items].reverse().find((i) => i.type === 'tool');
       if (last) ctx.previewDraft(JSON.stringify(last.tool));

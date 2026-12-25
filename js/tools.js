@@ -3,6 +3,7 @@
 // programmed. This is where user-made tools (tool/1) will plug in later.
 // No DOM here: test/tools.test.mjs checks every tool builds a valid job.
 
+import { t } from './i18n.js';
 import { NEWS_NAMES, NEWS_SOURCES, describeMorningParts } from './lib.js';
 
 const LEVEL = {
@@ -28,6 +29,7 @@ export const EXAMPLE_DOC = `{
   ]
 }`;
 
+// Texts are in Danish; the pages show them through t() (js/i18n.js).
 // Field types: text, textarea, json (a document), choice (one of), multi (any of).
 // `fromStatus(status)` gives a starting value from what the printer reports.
 export const STANDARD_TOOLS = [
@@ -50,8 +52,8 @@ export const STANDARD_TOOLS = [
       const parts = describeMorningParts(status?.morning_parts);
       if (!parts) return '';
       const when = status?.morning_time && status.morning_time !== 'off'
-        ? `Den printes også selv kl. ${status.morning_time}.` : 'Den printes ikke af sig selv endnu.';
-      return `Indhold: ${parts}. ${when}`;
+        ? t('Den printes også selv kl. {time}.', { time: status.morning_time }) : t('Den printes ikke af sig selv endnu.');
+      return t('Indhold: {parts}. {when}', { parts, when });
     },
   },
   {
@@ -150,7 +152,7 @@ export const STANDARD_TOOLS = [
     button: 'Print dokument',
     fields: [
       {
-        name: 'doc', type: 'json', label: 'Dokument (printdoc/1)', rows: 16, default: EXAMPLE_DOC,
+        name: 'doc', type: 'json', label: 'Dokument (printdoc/1)', rows: 16, default: EXAMPLE_DOC, translateDefault: true,
         hint: 'Formatet står i docs/printdoc.md i firmware-repoet. {date}, {time} og {weekday} udfyldes af printeren.',
       },
     ],
@@ -158,7 +160,7 @@ export const STANDARD_TOOLS = [
 ];
 
 export function findTool(id) {
-  return STANDARD_TOOLS.find((t) => t.id === id) ?? null;
+  return STANDARD_TOOLS.find((x) => x.id === id) ?? null;
 }
 
 // Starting values for a tool's form. Without a default, the same as the
@@ -169,6 +171,7 @@ export function initialValues(tool, status = null) {
   for (const f of tool.fields) {
     const fromStatus = f.fromStatus?.(status);
     if (fromStatus) values[f.name] = fromStatus;
+    else if (f.translateDefault) values[f.name] = t(f.default);
     else if (f.default !== undefined) values[f.name] = Array.isArray(f.default) ? [...f.default] : f.default;
     else if (f.type === 'list' || f.type === 'multi') values[f.name] = [];
     else if (f.type === 'toggle') values[f.name] = false;
