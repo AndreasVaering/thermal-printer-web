@@ -84,6 +84,18 @@ At home you can also use the printer's own page at http://printer.local.
 - The page has a strict Content Security Policy: it loads nothing from other
   sites and only connects to `wss:` addresses.
 
+## Languages
+
+The page is in Danish and English: it starts in your browser's language
+(Danish for `da`, otherwise English), and the choice at the foot of the menu is
+remembered on the device. The texts are written in Danish in the code, wrapped
+in `t()` (`js/i18n.js`); `js/lang/en.js` maps each Danish text to English. To
+add a language, copy `js/lang/en.js`, translate the values and add it to
+`LANGUAGES` and `DICTIONARIES` in `js/i18n.js`; a text you haven't translated
+yet shows in Danish. `test/i18n.test.mjs` fails when a text on the page has no
+English version. What the printer prints (puzzles, the morning paper) is set by
+the firmware, not by this switch.
+
 ## Develop
 ```sh
 npm test                    # logic tests

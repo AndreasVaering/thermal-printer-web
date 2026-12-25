@@ -17,7 +17,7 @@
   <div class="app">
     <header class="topbar">
       <button type="button" class="menu-button" id="menu-button" aria-controls="sidebar" aria-expanded="false">
-        <span class="menu-icon" aria-hidden="true"></span><span class="visually-hidden">Menu</span>
+        <span class="menu-icon" aria-hidden="true"></span><span class="visually-hidden" data-i18n>Menu</span>
       </button>
       <a class="topbar-state" href="#printer">
         <span class="led led-small" id="top-led" data-led="off" aria-hidden="true"></span>
@@ -25,29 +25,33 @@
       </a>
     </header>
 
-    <nav class="sidebar" id="sidebar" aria-label="Værktøjer og indstillinger">
-      <p class="brand">Termoprinteren</p>
-      <h2 class="nav-head">Værktøjer</h2>
+    <nav class="sidebar" id="sidebar" aria-label="Værktøjer og indstillinger" data-i18n-label>
+      <p class="brand" data-i18n>Termoprinteren</p>
+      <h2 class="nav-head" data-i18n>Værktøjer</h2>
       <ul class="nav-list" id="nav-tools"></ul>
-      <h2 class="nav-head">Mine værktøjer</h2>
+      <h2 class="nav-head" data-i18n>Mine værktøjer</h2>
       <ul class="nav-list" id="nav-mine">
         <li><a href="#/mine" data-route="mine">Om dine egne værktøjer</a></li>
       </ul>
       <ul class="nav-list nav-system">
-        <li><a href="#/plans" data-route="plans">Planer</a></li>
-        <li><a href="#/integrations" data-route="integrations">Integrationer</a></li>
-        <li><a href="#/settings" data-route="settings">Forbindelse</a></li>
-        <li><a href="#/device" data-route="device">Printeren</a></li>
+        <li><a href="#/plans" data-route="plans" data-i18n>Planer</a></li>
+        <li><a href="#/integrations" data-route="integrations" data-i18n>Integrationer</a></li>
+        <li><a href="#/settings" data-route="settings" data-i18n>Forbindelse</a></li>
+        <li><a href="#/device" data-route="device" data-i18n>Printeren</a></li>
       </ul>
+      <div class="language">
+        <label for="language" data-i18n>Sprog</label>
+        <select id="language" autocomplete="off"></select>
+      </div>
     </nav>
     <div class="scrim" id="scrim" hidden></div>
 
     <main class="workspace" id="view" tabindex="-1"></main>
 
     <aside class="printer" id="printer" aria-labelledby="state-title">
-      <div class="paper-tabs" id="paper-tabs" role="tablist" aria-label="Papiret" hidden>
-        <button type="button" role="tab" id="tab-preview" aria-controls="preview" aria-selected="true">Forhåndsvisning</button>
-        <button type="button" role="tab" id="tab-receipt" aria-controls="receipt" aria-selected="false">Kvittering</button>
+      <div class="paper-tabs" id="paper-tabs" role="tablist" aria-label="Papiret" data-i18n-label hidden>
+        <button type="button" role="tab" id="tab-preview" aria-controls="preview" aria-selected="true" data-i18n>Forhåndsvisning</button>
+        <button type="button" role="tab" id="tab-receipt" aria-controls="receipt" aria-selected="false" data-i18n>Kvittering</button>
       </div>
       <header class="housing">
         <span class="led" id="led" data-led="off" aria-hidden="true"></span>
@@ -58,15 +62,15 @@
       </header>
       <div class="slot" aria-hidden="true"></div>
       <div class="paper preview-paper" id="preview" role="tabpanel" aria-labelledby="tab-preview" hidden>
-        <canvas id="preview-canvas" width="384" height="1" role="img" aria-label="Sådan bliver printet"></canvas>
+        <canvas id="preview-canvas" width="384" height="1" role="img" aria-label="Sådan bliver printet" data-i18n-label></canvas>
         <p class="preview-note" id="preview-note"></p>
       </div>
       <div class="paper" id="receipt" role="tabpanel" aria-labelledby="tab-receipt">
-        <p class="receipt-name">Termoprinteren</p>
+        <p class="receipt-name" data-i18n>Termoprinteren</p>
         <dl class="receipt-lines" id="status-lines"></dl>
         <p class="receipt-rule" aria-hidden="true"></p>
-        <ol class="log" id="log" aria-live="polite" aria-label="Dine print"></ol>
-        <p class="log-empty" id="log-empty">Ingen print endnu.</p>
+        <ol class="log" id="log" aria-live="polite" aria-label="Dine print" data-i18n-label></ol>
+        <p class="log-empty" id="log-empty" data-i18n>Ingen print endnu.</p>
       </div>
     </aside>
   </div>
