@@ -288,6 +288,9 @@ button[hidden] { display: none; }
   border-left: 4px solid var(--led-joining);
   background: rgb(255 255 255 / 0.55);
 }
+.steps { padding-left: 1.4rem; max-width: 40rem; }
+.steps li { margin: 0.35rem 0; }
+.install-slot { margin: 1.25rem 0 2rem; }
 .admin { margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid var(--rule); }
 .sub-title { margin: 2rem 0 0.75rem; font-size: 1.125rem; }
 .quiet-text { color: var(--quiet); }

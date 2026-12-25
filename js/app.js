@@ -23,6 +23,7 @@ import {
   validHost,
 } from './lib.js';
 import { chatView } from './chat.js';
+import { installView } from './install.js';
 import { LANGUAGES, language, locale, onLanguageChange, setLanguage, startLanguage, t } from './i18n.js';
 import { editorView, mineView, schedulesSection, userToolView } from './mine.js';
 import { checkTool, drawRows, loadPreview, renderJob, renderTool } from './preview.js';
@@ -526,6 +527,7 @@ const PAGES = {
   device: () => deviceView(ctx),
   settings: () => settingsView(ctx),
   integrations: () => integrationsView(ctx),
+  install: () => installView(),
   mine: () => mineView(ctx),
 };
 
