@@ -131,15 +131,23 @@ function render() {
   view?.update(state());
 }
 
-function timeNow() {
-  return new Date().toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+// A receipt line keeps how to write its texts, not the texts, so it can be
+// written again in another language (receipt lines stayed Danish, 2026-12-26).
+// `label` and the result can be a string (a name) or a function returning text.
+const asText = (v) => (typeof v === 'function' ? v : () => v);
+
+function paintEntry(li) {
+  const e = li.entryTexts;
+  li.querySelector('.when').textContent = e.when.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  li.querySelector('.what').textContent = e.label();
+  li.querySelector('.result').textContent = e.result();
 }
 
-function addLogEntry(job, label = describeJob(job)) {
+function addLogEntry(job, label = () => describeJob(job)) {
   const li = h('li', { class: 'new' },
-    h('span', { class: 'when', text: timeNow() }),
-    h('span', { class: 'what', text: label }),
-    h('span', { class: 'result', text: t('Sendt…') }));
+    h('span', { class: 'when' }), h('span', { class: 'what' }), h('span', { class: 'result' }));
+  li.entryTexts = { when: new Date(), label: asText(label), result: () => t('Sendt…') };
+  paintEntry(li);
   li.dataset.state = 'sent';
   const log = $('log');
   log.prepend(li);  // newest nearest the slot, like paper coming out
@@ -150,7 +158,8 @@ function addLogEntry(job, label = describeJob(job)) {
 
 function updateEntry(entry, entryState, text) {
   entry.li.dataset.state = entryState;
-  entry.li.querySelector('.result').textContent = text;
+  entry.li.entryTexts.result = asText(text);
+  paintEntry(entry.li);
 }
 
 // ---- Connection --------------------------------------------------------------
@@ -262,22 +271,26 @@ function followUpdates() {
     if (entry.final || entry.job.kind !== 'update' || entry.job.action !== 'install') continue;
     if (status && ['checking', 'downloading', 'verifying', 'restarting'].includes(status.update)) entry.started = true;
     const end = updateEndFromStatus(entry.started, entry.startVersion, status);
-    if (end) finish(entry, end);
+    if (end) {
+      const snapshot = status, { started, startVersion } = entry;
+      finish(entry, end, () => updateEndFromStatus(started, startVersion, snapshot)?.text ?? end.text);
+    }
   }
 }
 
-function finish(entry, r) {
+// `again` writes the text again (in another language); by default the same text.
+function finish(entry, r, again = () => r.text) {
   entry.final = true;
   clearTimeout(entry.timer);
   clearTimeout(entry.quiet);
-  updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
+  updateEntry(entry, r.ok ? 'printed' : 'failed', again);
 }
 
 function armQuiet(entry) {
   clearTimeout(entry.quiet);
   entry.quiet = setTimeout(() => {
     if (entry.final) return;
-    updateEntry(entry, 'queued', t('Intet nyt i 2 min. Se printerens status, eller prøv igen.'));
+    updateEntry(entry, 'queued', () => t('Intet nyt i 2 min. Se printerens status, eller prøv igen.'));
     render();
   }, QUIET_UPDATE_MS);
 }
@@ -287,9 +300,9 @@ function onResult(result) {
   if (result.kind === 'update' && !result.id && ['updated', 'rolled_back'].includes(result.problem)) {
     const job = { id: makeId(), kind: 'update', action: 'install' };
     const r = readResult(result);
-    const entry = { job, li: addLogEntry(job, t('Firmware')), final: true, timer: 0 };
+    const entry = { job, li: addLogEntry(job, () => t('Firmware')), final: true, timer: 0 };
     jobs.set(job.id, entry);
-    updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
+    updateEntry(entry, r.ok ? 'printed' : 'failed', () => readResult(result).text);
     return;
   }
   // The morning paper the printer printed by itself (ids like morning-2026-12-25).
@@ -297,9 +310,9 @@ function onResult(result) {
     const r = readResult(result);
     if (!r?.final) return;
     const job = { id: result.id, kind: 'morning' };
-    const entry = { job, li: addLogEntry(job, t('Morgenavis (planlagt)')), final: true, timer: 0 };
+    const entry = { job, li: addLogEntry(job, () => t('Morgenavis (planlagt)')), final: true, timer: 0 };
     jobs.set(job.id, entry);
-    updateEntry(entry, r.ok ? 'printed' : 'failed', r.text);
+    updateEntry(entry, r.ok ? 'printed' : 'failed', () => readResult(result).text);
     return;
   }
   const entry = jobs.get(result.id);
@@ -311,10 +324,10 @@ function onResult(result) {
     armQuiet(entry);
   }
   if (!r.final) {
-    updateEntry(entry, 'queued', r.text);
+    updateEntry(entry, 'queued', () => readResult(result).text);
     return;
   }
-  finish(entry, r);
+  finish(entry, r, () => readResult(result).text);
 }
 
 // Sends a job. Returns '' when it went out, else why not (Danish). `label`
@@ -331,7 +344,7 @@ function send(kind, fields = {}, label = undefined) {
     client.publish(topics().job, JSON.stringify(job), { qos: 1 });
     return '';
   }
-  const entry = { job, li: addLogEntry(job, label ?? describeJob(job)), final: false, timer: 0, quiet: 0, started: false,
+  const entry = { job, li: addLogEntry(job, label ?? (() => describeJob(job))), final: false, timer: 0, quiet: 0, started: false,
     startVersion: status?.version ?? '' };
   jobs.set(job.id, entry);
   const wait = kind === 'update' ? NO_ANSWER_UPDATE_MS : ['news', 'doc', 'morning', 'tool'].includes(kind) ? NO_ANSWER_NEWS_MS
@@ -339,14 +352,14 @@ function send(kind, fields = {}, label = undefined) {
   entry.timer = setTimeout(() => {
     if (entry.final || entry.li.dataset.state !== 'sent') return;
     entry.final = true;
-    updateEntry(entry, 'failed', t('Intet svar. Er printeren tændt og på nettet?'));
+    updateEntry(entry, 'failed', () => t('Intet svar. Er printeren tændt og på nettet?'));
     render();
   }, wait);
   client.publish(topics().job, JSON.stringify(job), { qos: 1 }, (err) => {
     if (err && !entry.final) {
       entry.final = true;
       clearTimeout(entry.timer);
-      updateEntry(entry, 'failed', t('Kunne ikke sende. Prøv igen.'));
+      updateEntry(entry, 'failed', () => t('Kunne ikke sende. Prøv igen.'));
       render();
     }
   });
@@ -673,6 +686,8 @@ onLanguageChange(() => {
   translateStatic();
   renderToolNav();
   renderNav();
+  for (const li of $('log').children) if (li.entryTexts) paintEntry(li);
+  render();  // the printer panel's status lines
   if (currentRoute) show(currentRoute);  // rebuilds the page; what's typed in a form starts over
 });
 translateStatic();
