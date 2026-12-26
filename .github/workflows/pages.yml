@@ -11,11 +11,24 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: write  # the release job starts a deploy from main
 concurrency:
-  group: pages
+  group: pages-${{ github.event_name == 'release' && 'trigger' || 'deploy' }}
   cancel-in-progress: true
 jobs:
+  # Only main may deploy to github-pages (environment rule), and a release event
+  # runs on its tag: so it starts the normal deploy on main instead.
+  redeploy:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy again from main with the new stable firmware
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --repo "$GITHUB_REPOSITORY" --ref main
+
   deploy:
+    if: github.event_name != 'release'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
